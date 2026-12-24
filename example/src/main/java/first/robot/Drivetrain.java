@@ -47,7 +47,8 @@ public final class Drivetrain {
     gyro.getYaw().setUpdateFrequency(250);
     odometry = new SwerveDriveOdometry(kinematics, gyro.getRotation2d(), positions());
 
-    // The only simulator code in this project. It does nothing on the real robot.
+    // The only simulator code in this project. It does nothing on the real robot, and it ends by
+    // itself when the robot program ends.
     IntegraSim.start(
         sim ->
             sim.talonFX("fl_drive", fl.drive)

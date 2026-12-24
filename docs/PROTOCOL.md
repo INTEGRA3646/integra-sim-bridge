@@ -21,7 +21,8 @@ bridge                                    simulator
 - The simulator sets the pace. The bridge answers every STATE with one COMMAND at once.
 - The simulator does not have to wait for the answer before the next step. It should stop sending
   while more than a few STATEs are unanswered, so that nothing piles up.
-- The bridge handles at most 1000 STATEs per second. After a pause up to 50 may come at once.
+- The bridge accepts at most 1000 STATEs per second. After a pause up to 50 may come at once. It
+  disconnects a simulator that sends more.
 - The simulator has to read the COMMANDs. If one cannot be sent for 100 ms, the bridge hangs up.
 - **No COMMAND for 100 ms:** the simulator sets all motors to 0 V.
 - **No STATE for 100 ms:** the bridge sets all velocities, gyro rates and channel currents to 0 and

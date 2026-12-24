@@ -54,7 +54,8 @@ Desteklenen cihazlar: TalonFX, CANcoder, Pigeon 2, REV PDH ve Systemcore giriş 
 ## Simülasyonda
 
 - Köprü ayrı bir iş parçacığında çalışır; robot kodu onu hiç beklemez.
-- Program kapanırken köprü de kapanır. `start` bir `IntegraSim` döndürür; `close()` yalnızca aynı süreçte birden çok robot kuran testlerde gerekir.
+- Köprüyü kapatmak için bir şey yazmanız gerekmez. Robot programı biterken WPILib `HAL.shutdown()` çağırır, köprü o sırada kapanır; program dışarıdan durdurulursa da kapanır.
+- `start` bir `IntegraSim` döndürür. `close()` yalnızca aynı süreçte birden çok robot kuran testlerde işe yarar; çağrılmazsa yeni robotun köprüsü eskisinin yerine geçer.
 - Simülatör kapalıysa, donarsa veya yeniden başlarsa robot kodu çalışmaya devam eder ve köprü kendiliğinden yeniden bağlanır.
 - 100 ms veri gelmezse simülatör motorları 0 V yapar, köprü de hızları ve akımları sıfırlar.
 - Sürüm uymuyorsa bağlantı, nedeni iki tarafta da yazılarak reddedilir.
