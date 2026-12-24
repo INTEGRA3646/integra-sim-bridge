@@ -124,6 +124,9 @@ final class Bridge {
     boolean[] matched = new boolean[devices.size()];
     for (int i = 0; i < matched.length; i++) {
       matched[i] = welcome.results()[i] == Protocol.MATCHED;
+      if (matched[i]) {
+        devices.get(i).model(welcome.models()[i]);
+      }
     }
     return matched;
   }

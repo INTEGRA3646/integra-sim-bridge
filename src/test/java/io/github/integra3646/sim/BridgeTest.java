@@ -80,7 +80,8 @@ class BridgeTest {
     assertEquals(Protocol.HELLO, read(socket)[6]);
     ByteBuffer out = Protocol.begin(Protocol.WELCOME, 256);
     Protocol.putString(out, "test sim", 64);
-    out.putShort((short) 2).put(Protocol.MATCHED).put(Protocol.UNKNOWN_NAME);
+    out.putShort((short) 2).put(Protocol.MATCHED).put(Protocol.KRAKEN_X44);
+    out.put(Protocol.UNKNOWN_NAME).put((byte) 0);
     out.putShort((short) 1).put(DeviceKind.PIGEON2.id);
     Protocol.putString(out, "imu", 64);
     send(socket, Protocol.finish(out));
@@ -120,6 +121,7 @@ class BridgeTest {
       assertEquals(4.5, command.getDouble(17));
       assertArrayEquals(new double[] {1.25, 2, 11}, motor.state);
       assertEquals(11.5, inputVoltage);
+      assertEquals(Protocol.KRAKEN_X44, motor.model);
       assertEquals(0, extra.applied.get(), "an unmatched device must not be touched");
     }
   }

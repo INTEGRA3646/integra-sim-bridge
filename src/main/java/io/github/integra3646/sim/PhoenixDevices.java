@@ -46,6 +46,22 @@ final class PhoenixDevices {
       output.setUpdateFrequency(OUTPUT_HZ);
     }
 
+    /**
+     * Phoenix works out its current limits with a motor model of its own, a Kraken X60 unless told
+     * otherwise. With another motor than the simulator's, a limited motor would push instead of
+     * brake.
+     */
+    @Override
+    public void model(byte model) {
+      switch (model) {
+        case Protocol.KRAKEN_X60 -> sim.setMotorType(TalonFXSimState.MotorType.KrakenX60);
+        case Protocol.KRAKEN_X44 -> sim.setMotorType(TalonFXSimState.MotorType.KrakenX44);
+        default -> {
+          // Unknown to this library: keep what the robot code has set.
+        }
+      }
+    }
+
     @Override
     public void apply(ByteBuffer state) {
       sim.setRawRotorPosition(state.getDouble());

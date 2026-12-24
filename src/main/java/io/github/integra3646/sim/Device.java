@@ -13,6 +13,9 @@ interface Device {
   /** Runs once on the bridge thread before anything else, so it may take a moment. */
   default void prepare() {}
 
+  /** The motor model the simulator calculates with, see docs/PROTOCOL.md. */
+  default void model(byte model) {}
+
   /** Consumes exactly {@code kind().stateBytes} bytes. */
   void apply(ByteBuffer state);
 

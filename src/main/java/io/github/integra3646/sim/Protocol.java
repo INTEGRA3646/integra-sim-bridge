@@ -5,7 +5,6 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 
 /** Message layouts. docs/PROTOCOL.md is the specification; both change together. */
@@ -36,10 +35,16 @@ final class Protocol {
 
   record Header(int version, byte type, int length) {}
 
+  static final byte KRAKEN_X60 = 1;
+  static final byte KRAKEN_X44 = 2;
+
   record Missing(byte kind, String name) {}
 
-  /** {@code results} has one entry per HELLO device, {@code missing} lists what the code lacks. */
-  record Welcome(String simulator, byte[] results, List<Missing> missing) {}
+  /**
+   * {@code results} and {@code models} have one entry per HELLO device, {@code missing} lists what
+   * the code lacks.
+   */
+  record Welcome(String simulator, byte[] results, byte[] models, List<Missing> missing) {}
 
   private Protocol() {}
 
@@ -135,7 +140,11 @@ final class Protocol {
             "WELCOME answers " + count + " devices, HELLO had " + deviceCount);
       }
       byte[] results = new byte[count];
-      in.get(results);
+      byte[] models = new byte[count];
+      for (int i = 0; i < count; i++) {
+        results[i] = in.get();
+        models[i] = in.get();
+      }
       int missingCount = Short.toUnsignedInt(in.getShort());
       List<Missing> missing = new ArrayList<>();
       for (int i = 0; i < missingCount; i++) {
@@ -144,7 +153,7 @@ final class Protocol {
       if (in.hasRemaining()) {
         throw new ProtocolException("WELCOME message is too long");
       }
-      return new Welcome(simulator, results, missing);
+      return new Welcome(simulator, results, models, missing);
     } catch (BufferUnderflowException e) {
       throw new ProtocolException("WELCOME message is too short");
     }
@@ -190,10 +199,5 @@ final class Protocol {
       case WRONG_KIND -> "robot.sim.json has a different kind of device under this name";
       default -> "not accepted (code " + (result & 0xFF) + ")";
     };
-  }
-
-  static boolean allMatched(Welcome welcome) {
-    byte[] all = new byte[welcome.results().length];
-    return Arrays.equals(all, welcome.results()) && welcome.missing().isEmpty();
   }
 }

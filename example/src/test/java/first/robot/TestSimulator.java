@@ -103,7 +103,7 @@ final class TestSimulator implements Closeable {
     ByteBuffer welcome = message(2);
     byte[] name = "test simulator".getBytes(StandardCharsets.UTF_8);
     welcome.putShort((short) name.length).put(name).putShort((short) count);
-    welcome.put(new byte[count]).putShort((short) 0);
+    welcome.put(new byte[2 * count]).putShort((short) 0);
     send(link, welcome);
     problem = null;
     connections = connections + 1;

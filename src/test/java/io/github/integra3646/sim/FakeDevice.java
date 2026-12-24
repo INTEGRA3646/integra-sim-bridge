@@ -12,6 +12,7 @@ final class FakeDevice implements Device {
   final AtomicInteger applied = new AtomicInteger();
   volatile double[] state;
   volatile double volts;
+  volatile byte model;
 
   FakeDevice(DeviceKind kind, String name, int canId) {
     this.kind = kind;
@@ -32,6 +33,11 @@ final class FakeDevice implements Device {
   @Override
   public int canId() {
     return canId;
+  }
+
+  @Override
+  public void model(byte value) {
+    model = value;
   }
 
   @Override

@@ -62,9 +62,14 @@ The name is the `id` in `robot.sim.json`. Kinds: 1 TalonFX, 2 CANcoder, 3 Pigeon
 |---|---|
 | str | name and version of the simulator |
 | u16 | number of devices, same as in HELLO |
-| per device | u8: 0 matched, 1 unknown name, 2 name belongs to another kind |
+| per device | u8 result: 0 matched, 1 unknown name, 2 name belongs to another kind; u8 motor model |
 | u16 | number of devices the simulator has but HELLO did not list |
 | per missing device | u8 kind, str name |
+
+Motor model: 1 Kraken X60, 2 Kraken X44, 0 for other devices and unknown motors. Phoenix calculates
+its current limits with a motor model of its own, a Kraken X60 by default. If the simulator uses another
+motor, a limited motor gets the wrong voltage: a Kraken X44 that should brake is driven on and a swerve
+module spins without end. So the bridge tells Phoenix which motor the simulator calculates with.
 
 Devices that do not match are reported on both sides but do not end the connection. A robot can
 have a mechanism that the simulator does not model yet.
@@ -163,11 +168,12 @@ HELLO with versions `1.0`, `2.0`, `3.0`, TalonFX `fl_drive` on CAN ID 5 and Pige
 03 0a 0300 696d75
 ```
 
-WELCOME from `sim`: the first device matched, the second is unknown, PDH `pdh` is missing in the code:
+WELCOME from `sim`: the first device matched and is a Kraken X44, the second is
+unknown, PDH `pdh` is missing in the code:
 
 ```
-4953494d 0100 02 00 11000000
-0300 73696d  0200 00 01  0100 04 0300 706468
+4953494d 0100 02 00 13000000
+0300 73696d  0200 00 02 01 00  0100 04 0300 706468
 ```
 
 REFUSE with the reason `no`:

@@ -121,6 +121,38 @@ class SignTest {
     drive(motor, new CoastOut(), device, 0, PhoenixDevices.TalonFx.COAST);
   }
 
+  /**
+   * A braking motor at its current limit gets a voltage a little below its back-EMF. That is lower
+   * for a Kraken X44 than for an X60 at the same speed, so Phoenix has to know the motor.
+   */
+  @Test
+  void currentLimitUsesTheMotorOfTheSimulator() throws Exception {
+    TalonFX motor = new TalonFX(8, BUS);
+    TalonFXConfiguration config = new TalonFXConfiguration();
+    config.CurrentLimits.StatorCurrentLimit = 40;
+    assertTrue(motor.getConfigurator().apply(config).isOK());
+    Device device = new PhoenixDevices.TalonFx("steer", motor);
+    double speed = 80; // rotations per second
+    apply(device, 0, speed, 12);
+    // Free speeds and stall currents of WPILib's DCMotor.
+    device.model(Protocol.KRAKEN_X60);
+    drive(motor, new VoltageOut(-6), device, limited(speed, 5785, 476.1), 0.5);
+    device.model(Protocol.KRAKEN_X44);
+    drive(motor, new VoltageOut(-6), device, limited(speed, 7368, 329.2), 0.5);
+  }
+
+  private static double limited(double speed, double freeRpm, double stallAmps) {
+    return 12 * speed / (freeRpm / 60) - 40 * 12 / stallAmps;
+  }
+
+  private static void drive(TalonFX motor, ControlRequest request, Device device, double volts,
+      double tolerance) throws InterruptedException {
+    eventually(volts, tolerance, () -> {
+      motor.setControl(request);
+      return command(device).getDouble();
+    });
+  }
+
   /** Forward in code must be forward in the simulator when mounting and inversion agree. */
   @Test
   void mirroredMotorNeedsBothTheInversionAndTheOrientation() throws Exception {

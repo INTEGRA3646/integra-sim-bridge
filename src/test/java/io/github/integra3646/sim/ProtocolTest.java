@@ -18,7 +18,7 @@ class ProtocolTest {
       "4953494d 0100 01 00 24000000 0300 312e30 0300 322e30 0300 332e30 0200"
           + " 01 05 0800 666c5f6472697665 03 0a 0300 696d75";
   static final String WELCOME =
-      "4953494d 0100 02 00 11000000 0300 73696d 0200 00 01 0100 04 0300 706468";
+      "4953494d 0100 02 00 13000000 0300 73696d 0200 00 02 01 00 0100 04 0300 706468";
   static final String REFUSE = "4953494d 0100 03 00 04000000 0200 6e6f";
   static final String COMMAND =
       "4953494d 0100 05 00 0e000000 07000000 01 00000000000018c0 01";
@@ -70,6 +70,7 @@ class ProtocolTest {
     Protocol.Welcome welcome = Protocol.welcome(payload(WELCOME), 2);
     assertEquals("sim", welcome.simulator());
     assertArrayEquals(new byte[] {Protocol.MATCHED, Protocol.UNKNOWN_NAME}, welcome.results());
+    assertArrayEquals(new byte[] {Protocol.KRAKEN_X44, 0}, welcome.models());
     assertEquals(List.of(new Protocol.Missing(DeviceKind.PDH.id, "pdh")), welcome.missing());
   }
 
