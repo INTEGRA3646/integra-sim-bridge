@@ -1,11 +1,14 @@
 package io.github.integra3646.sim;
 
 import com.ctre.phoenix6.StatusSignal;
+import com.ctre.phoenix6.configs.MagnetSensorConfigs;
 import com.ctre.phoenix6.hardware.core.CoreCANcoder;
 import com.ctre.phoenix6.hardware.core.CorePigeon2;
 import com.ctre.phoenix6.hardware.core.CoreTalonFX;
 import com.ctre.phoenix6.signals.BridgeOutputValue;
+import com.ctre.phoenix6.signals.SensorDirectionValue;
 import com.ctre.phoenix6.sim.CANcoderSimState;
+import com.ctre.phoenix6.sim.ChassisReference;
 import com.ctre.phoenix6.sim.Pigeon2SimState;
 import com.ctre.phoenix6.sim.TalonFXSimState;
 import java.nio.ByteBuffer;
@@ -21,7 +24,6 @@ final class PhoenixDevices {
       String name, int canId, TalonFXSimState sim, StatusSignal<BridgeOutputValue> output)
       implements Device {
     private static final double OUTPUT_HZ = 250;
-    private static final double PATIENCE_S = 2;
 
     static final byte DRIVEN = 0;
     static final byte BRAKE = 1;
@@ -39,11 +41,9 @@ final class PhoenixDevices {
     }
 
     @Override
-    public void prepare() {
-      // A fixed rate keeps the signal alive after optimizeBusUtilization. A motor that was just
-      // created answers late; Phoenix prints an error if it takes longer than the timeout.
-      output.waitForUpdate(PATIENCE_S, false);
-      output.setUpdateFrequency(OUTPUT_HZ, PATIENCE_S);
+    public boolean prepare(double timeoutSeconds) {
+      // A fixed rate brings the signal back after optimizeBusUtilization and keeps it alive.
+      return output.setUpdateFrequency(OUTPUT_HZ, timeoutSeconds).isOK();
     }
 
     /**
@@ -95,9 +95,33 @@ final class PhoenixDevices {
     }
   }
 
-  record Cancoder(String name, int canId, CANcoderSimState sim) implements Device {
-    Cancoder(String name, CoreCANcoder encoder) {
-      this(name, encoder.getDeviceID(), encoder.getSimState());
+  /** {@code magnetOffset} is null if the robot code sets the offset of the sim state itself. */
+  record Cancoder(String name, CoreCANcoder encoder, CANcoderSimState sim, Double magnetOffset)
+      implements Device {
+    Cancoder(String name, CoreCANcoder encoder, Double magnetOffset) {
+      this(name, encoder, encoder.getSimState(), magnetOffset);
+    }
+
+    @Override
+    public int canId() {
+      return encoder.getDeviceID();
+    }
+
+    /**
+     * Phoenix subtracts {@code SensorOffset} on the mechanism side, but the encoder adds its magnet
+     * offset after its own direction. If mounting and direction disagree, the signs do too.
+     */
+    @Override
+    public boolean prepare(double timeoutSeconds) {
+      if (magnetOffset == null) {
+        return true;
+      }
+      MagnetSensorConfigs config = new MagnetSensorConfigs();
+      boolean ok = encoder.getConfigurator().refresh(config, timeoutSeconds).isOK();
+      boolean mirrored = sim.Orientation == ChassisReference.Clockwise_Positive;
+      boolean reversed = config.SensorDirection == SensorDirectionValue.Clockwise_Positive;
+      sim.SensorOffset = ok && mirrored != reversed ? -magnetOffset : magnetOffset;
+      return ok;
     }
 
     @Override

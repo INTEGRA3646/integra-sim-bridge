@@ -7,7 +7,8 @@ import com.ctre.phoenix6.sim.ChassisReference;
 import org.wpilib.hardware.power.PowerDistribution;
 
 /**
- * The devices to connect to the simulator. Each name is the {@code id} in {@code robot.sim.json}.
+ * The devices to connect to the simulator. The names are fixed, for example {@code fl_drive},
+ * {@code fl_steer}, {@code fl_abs}, {@code imu} and {@code pdh}; docs/PROTOCOL.md lists them all.
  *
  * <p>In the simulator a positive motor voltage moves the mechanism in its positive direction: a
  * drive wheel forward, a swerve module counter-clockwise seen from above. A motor or encoder that
@@ -28,12 +29,13 @@ public interface SimDevices {
   /**
    * Adds an encoder and sets how it is mounted.
    *
-   * @param sensorOffset the magnet offset configured on the real encoder, in rotations. The
+   * @param magnetOffset the {@code MagnetOffset} the robot code configures, in rotations. The
    *     simulator sends 0 for a wheel that points forward; with this offset the encoder reads 0
-   *     there too.
+   *     there too. Configure the encoder before {@link IntegraSim#start}: the bridge reads its
+   *     {@code SensorDirection} once.
    */
   SimDevices cancoder(
-      String name, CoreCANcoder encoder, ChassisReference orientation, double sensorOffset);
+      String name, CoreCANcoder encoder, ChassisReference orientation, double magnetOffset);
 
   /** Adds a gyro. */
   SimDevices pigeon2(String name, CorePigeon2 gyro);

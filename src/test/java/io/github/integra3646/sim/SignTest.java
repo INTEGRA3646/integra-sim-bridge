@@ -15,11 +15,16 @@ import com.ctre.phoenix6.hardware.CANcoder;
 import com.ctre.phoenix6.hardware.Pigeon2;
 import com.ctre.phoenix6.hardware.TalonFX;
 import com.ctre.phoenix6.signals.InvertedValue;
+import com.ctre.phoenix6.signals.SensorDirectionValue;
 import com.ctre.phoenix6.sim.ChassisReference;
 import java.nio.ByteBuffer;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.DoubleSupplier;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.wpilib.driverstation.internal.DriverStationBackend;
 import org.wpilib.hardware.bus.CANPort;
 import org.wpilib.hardware.hal.HAL;
@@ -112,7 +117,7 @@ class SignTest {
   void voltageAndNeutralStateReachTheSimulator() throws Exception {
     TalonFX motor = motor(2, InvertedValue.CounterClockwise_Positive, 1);
     Device device = new PhoenixDevices.TalonFx("m", motor);
-    device.prepare();
+    assertTrue(device.prepare(2));
     apply(device, 0, 0, 12);
     drive(motor, new VoltageOut(3), device, 3, PhoenixDevices.TalonFx.DRIVEN);
     drive(motor, new CoastOut(), device, 0, PhoenixDevices.TalonFx.COAST);
@@ -175,19 +180,49 @@ class SignTest {
     drive(motor, new VoltageOut(3), device, -3, PhoenixDevices.TalonFx.DRIVEN);
   }
 
+  /** The rate is asked for directly, so a signal that was switched off costs no waiting. */
   @Test
-  void encoderReadsZeroForwardWithItsMagnetOffset() throws Exception {
-    CANcoder encoder = new CANcoder(5, BUS);
+  void motorsWithoutSignalsAreReadyAtOnce() {
+    List<Device> devices = new ArrayList<>();
+    for (int id = 40; id < 48; id++) {
+      TalonFX motor = motor(id, InvertedValue.CounterClockwise_Positive, 1);
+      motor.optimizeBusUtilization(0);
+      devices.add(new PhoenixDevices.TalonFx("m" + id, motor));
+    }
+    long start = System.nanoTime();
+    assertTrue(devices.stream().allMatch(device -> device.prepare(2)));
+    double seconds = (System.nanoTime() - start) / 1e9;
+    assertTrue(seconds < 1.5, seconds + " s for eight motors");
+  }
+
+  /**
+   * All ways to mount and configure an encoder read 0 for a wheel that points forward. Only the
+   * two in which mounting and direction agree count up for a turn to the left.
+   */
+  @ParameterizedTest
+  @CsvSource({
+    "50, CounterClockwise_Positive, CounterClockwise_Positive, 1",
+    "51, CounterClockwise_Positive, Clockwise_Positive, -1",
+    "52, Clockwise_Positive, CounterClockwise_Positive, -1",
+    "53, Clockwise_Positive, Clockwise_Positive, 1",
+  })
+  void encoderReadsZeroForwardWithItsMagnetOffset(
+      int id, ChassisReference mounted, SensorDirectionValue direction, double sign)
+      throws Exception {
+    CANcoder encoder = new CANcoder(id, BUS);
     CANcoderConfiguration config = new CANcoderConfiguration();
-    config.MagnetSensor.MagnetOffset = 0.3;
+    config.MagnetSensor.MagnetOffset = 0.2;
+    config.MagnetSensor.SensorDirection = direction;
     assertTrue(encoder.getConfigurator().apply(config).isOK());
-    encoder.getSimState().SensorOffset = 0.3;
-    Device device = new PhoenixDevices.Cancoder("abs", encoder);
+    encoder.getSimState().Orientation = mounted;
+    Device device = new PhoenixDevices.Cancoder("abs", encoder, 0.2);
+    assertTrue(device.prepare(2));
     apply(device, 0, 0, 12);
+    Thread.sleep(200); // before the first update it reads 0 too
     eventually(0, 0.002, value(encoder.getAbsolutePosition()));
     apply(device, 0.125, 1.5, 12); // an eighth of a turn, counter-clockwise from above
-    eventually(0.125, 0.002, value(encoder.getAbsolutePosition()));
-    eventually(1.5, 0.01, value(encoder.getVelocity()));
+    eventually(sign * 0.125, 0.002, value(encoder.getAbsolutePosition()));
+    eventually(sign * 1.5, 0.01, value(encoder.getVelocity()));
   }
 
   @Test
