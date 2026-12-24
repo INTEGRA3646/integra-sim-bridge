@@ -8,6 +8,7 @@ import com.ctre.phoenix6.unmanaged.Unmanaged;
 import java.nio.charset.StandardCharsets;
 import java.security.CodeSource;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
@@ -16,6 +17,7 @@ import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.wpilib.driverstation.RobotState;
+import org.wpilib.hardware.hal.HAL;
 import org.wpilib.hardware.power.PowerDistribution;
 import org.wpilib.simulation.SystemcoreSim;
 import org.wpilib.system.WPILibVersion;
@@ -27,21 +29,31 @@ final class SimulationStarter implements SimDevices {
 
   private static final Pattern PHOENIX_JAR = Pattern.compile("wpiapi-java-([^/]+)\\.jar$");
 
+  /** The newest bridge, kept after its end: the next one asks it whether it has really ended. */
   private static final AtomicReference<Bridge> CURRENT = new AtomicReference<>();
-  private static final AtomicBoolean HAL_HOOKED = new AtomicBoolean();
-  private static final AtomicBoolean JVM_HOOKED = new AtomicBoolean();
-  private static volatile boolean exiting;
+  private static final AtomicBoolean HOOKED = new AtomicBoolean();
+  /** The HAL or the process shuts down. This never changes back, see {@link #start}. */
+  private static volatile boolean over;
 
   private final List<Device> devices = new ArrayList<>();
 
   /**
    * Returns what ends this bridge. A second robot in the same process replaces the first. There are
    * no locks here: the device list is robot code and may do anything, even end the process.
+   *
+   * <p>Once the HAL has begun to shut down nothing starts any more in this process, even if the HAL
+   * is initialized again: nothing tells when Phoenix and the HAL can be used safely after that.
    */
   static Runnable start(Consumer<SimDevices> configure) {
+    endWithTheProgram();
+    // A shutdown that began before the line above does not know about us.
+    if (over || halShutsDown()) {
+      over = true;
+      log("not started, the HAL of this process was shut down");
+      return () -> {};
+    }
     SimulationStarter list = new SimulationStarter();
     configure.accept(list);
-    endWithTheProgram();
     Bridge bridge =
         new Bridge(
             port(System.getenv(PORT_VARIABLE)),
@@ -51,18 +63,15 @@ final class SimulationStarter implements SimDevices {
             SystemcoreSim::setVInVoltage,
             SimulationStarter::log);
     Bridge previous = CURRENT.getAndSet(bridge);
-    if (previous != null) {
+    if (previous != null && !previous.cancelled()) {
       log("start was called again, the new device list replaces the old one");
       previous.cancel();
     }
-    if (exiting) {
-      bridge.cancel(); // the shutdown hook may have looked before this bridge was there
+    if (over) {
+      bridge.cancel(); // the shutdown may have looked before this bridge was there
     }
     bridge.start(previous);
-    return () -> {
-      bridge.close();
-      CURRENT.compareAndSet(bridge, null);
-    };
+    return bridge::close;
   }
 
   /**
@@ -70,34 +79,34 @@ final class SimulationStarter implements SimDevices {
    * calls System.exit() itself, only runs the hooks of the JVM.
    */
   private static void endWithTheProgram() {
-    if (JVM_HOOKED.compareAndSet(false, true)) {
-      Runtime.getRuntime()
-          .addShutdownHook(
-              new Thread(
-                  () -> {
-                    exiting = true;
-                    closeCurrent();
-                  },
-                  "integra-sim-stop"));
+    if (!HOOKED.compareAndSet(false, true)) {
+      return;
     }
-    if (HAL_HOOKED.compareAndSet(false, true)) {
-      try {
-        HalShutdown.run(
-            () -> {
-              HAL_HOOKED.set(false);
-              closeCurrent();
-            });
-      } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
-        log("cannot follow the shutdown of the HAL, only that of the process: " + e);
-      }
+    Runtime.getRuntime()
+        .addShutdownHook(new Thread(SimulationStarter::closeForGood, "integra-sim-stop"));
+    try {
+      HalShutdown.run(SimulationStarter::closeForGood);
+    } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+      log("cannot follow the shutdown of the HAL, only that of the process: " + e);
     }
   }
 
-  private static void closeCurrent() {
-    Bridge bridge = CURRENT.getAndSet(null);
+  private static void closeForGood() {
+    over = true;
+    Bridge bridge = CURRENT.get();
     if (bridge != null) {
       bridge.close();
     }
+  }
+
+  /** The HAL has no question for this, but whoever shuts it down is inside its method. */
+  private static boolean halShutsDown() {
+    return Thread.getAllStackTraces().values().stream()
+        .flatMap(Arrays::stream)
+        .anyMatch(
+            frame ->
+                frame.getMethodName().equals("shutdown")
+                    && frame.getClassName().equals(HAL.class.getName()));
   }
 
   static int port(String text) {

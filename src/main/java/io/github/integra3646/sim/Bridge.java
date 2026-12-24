@@ -349,6 +349,10 @@ final class Bridge {
     waitFor(ended, CLOSE_MS);
   }
 
+  boolean cancelled() {
+    return cancel.isSet();
+  }
+
   boolean ended() {
     return ended.getCount() == 0;
   }
