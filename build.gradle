@@ -1,0 +1,84 @@
+plugins {
+    id 'java-library'
+    id 'maven-publish'
+    id 'org.wpilib.GradleRIO' version '2027.1-1.0-beta'
+}
+
+group = 'io.github.integra3646'
+version = '0.1.0'
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_25
+    targetCompatibility = JavaVersion.VERSION_25
+    withSourcesJar()
+}
+
+sourceSets {
+    // Stands in for the HAL of a real Systemcore, see RealRobotTest.
+    realRobot
+}
+
+dependencies {
+    // Robot projects already have WPILib and Phoenix, so the published library has no dependencies.
+    compileOnly wpi.java.deps.wpilib()
+    compileOnly wpi.java.vendor.java()
+
+    testImplementation wpi.java.deps.wpilib()
+    testImplementation wpi.java.vendor.java()
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.1'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+
+    nativeRelease wpi.java.deps.wpilibJniRelease(wpi.platforms.desktop)
+    nativeRelease wpi.java.vendor.jniRelease(wpi.platforms.desktop)
+
+    realRobotImplementation sourceSets.main.output
+}
+
+wpi.java.configureTestTasks(test)
+
+test {
+    useJUnitPlatform()
+    dependsOn tasks.named('realRobotClasses')
+    systemProperty 'bridge.classes', sourceSets.main.output.classesDirs.asPath
+    systemProperty 'realrobot.classes', sourceSets.realRobot.output.classesDirs.asPath
+    testLogging.exceptionFormat = 'full'
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.compilerArgs += ['-Xlint:all,-serial,-processing,-classfile,-try', '-Werror']
+}
+
+tasks.named('jar') {
+    manifest.attributes 'Implementation-Version': project.version
+    metaInf { from 'LICENSE' }
+}
+
+// The files a robot project downloads. `./gradlew publish` writes them to maven/, which is committed:
+// GradleRIO reads it from GitHub, so no separate server or account is needed.
+publishing {
+    publications {
+        bridge(MavenPublication) {
+            artifactId = 'integra-sim-bridge'
+            from components.java
+        }
+    }
+    repositories {
+        maven {
+            name = 'repository'
+            url = file('maven')
+        }
+    }
+}
+
+// The committed jar must be the one these sources give.
+tasks.register('checkPublished') {
+    dependsOn 'jar'
+    def built = tasks.named('jar').flatMap { it.archiveFile }
+    def published = file("maven/io/github/integra3646/integra-sim-bridge/$version/integra-sim-bridge-${version}.jar")
+    doLast {
+        if (!published.exists() || published.bytes != built.get().asFile.bytes) {
+            throw new GradleException("$published is not up to date, run ./gradlew publish")
+        }
+    }
+}

@@ -4,3 +4,7 @@ build/
 bin/
 .idea/
 .env
+logs/
+ctre_sim/
+networktables.json*
+.vscode/
