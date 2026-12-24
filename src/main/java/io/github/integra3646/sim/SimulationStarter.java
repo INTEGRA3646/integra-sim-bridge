@@ -10,7 +10,6 @@ import java.security.CodeSource;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -31,7 +30,7 @@ final class SimulationStarter implements SimDevices {
 
   /** The newest bridge, kept after its end: the next one asks it whether it has really ended. */
   private static final AtomicReference<Bridge> CURRENT = new AtomicReference<>();
-  private static final AtomicBoolean HOOKED = new AtomicBoolean();
+  private static boolean hooked;
   /** The HAL or the process shuts down. This never changes back, see {@link #start}. */
   private static volatile boolean over;
 
@@ -39,7 +38,7 @@ final class SimulationStarter implements SimDevices {
 
   /**
    * Returns what ends this bridge. A second robot in the same process replaces the first. There are
-   * no locks here: the device list is robot code and may do anything, even end the process.
+   * no locks around the device list: it is robot code and may do anything, even end the process.
    *
    * <p>Once the HAL has begun to shut down nothing starts any more in this process, even if the HAL
    * is initialized again: nothing tells when Phoenix and the HAL can be used safely after that.
@@ -49,7 +48,7 @@ final class SimulationStarter implements SimDevices {
     // A shutdown that began before the line above does not know about us.
     if (over || halShutsDown()) {
       over = true;
-      log("not started, the HAL of this process was shut down");
+      log("not started, the HAL or the program is shut down");
       return () -> {};
     }
     SimulationStarter list = new SimulationStarter();
@@ -77,13 +76,22 @@ final class SimulationStarter implements SimDevices {
   /**
    * A robot program that ends goes through HAL.shutdown(). One that is stopped from outside, or
    * calls System.exit() itself, only runs the hooks of the JVM.
+   *
+   * <p>Synchronized, so that nobody goes on before both are followed. The hooks do not need the
+   * lock.
    */
-  private static void endWithTheProgram() {
-    if (!HOOKED.compareAndSet(false, true)) {
+  private static synchronized void endWithTheProgram() {
+    if (hooked || over) {
       return;
     }
-    Runtime.getRuntime()
-        .addShutdownHook(new Thread(SimulationStarter::closeForGood, "integra-sim-stop"));
+    try {
+      Runtime.getRuntime()
+          .addShutdownHook(new Thread(SimulationStarter::closeForGood, "integra-sim-stop"));
+    } catch (IllegalStateException e) {
+      over = true; // the process is ending already
+      return;
+    }
+    hooked = true;
     try {
       HalShutdown.run(SimulationStarter::closeForGood);
     } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {

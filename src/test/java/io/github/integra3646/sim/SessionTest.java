@@ -265,6 +265,44 @@ class SessionTest {
     }
   }
 
+  @Test
+  void aSecondThreadDoesNotStartBeforeTheShutdownIsFollowed() throws Exception {
+    assertEquals("passed", runInOwnProcess(TwoThreads.class, "", 0));
+  }
+
+  static final class TwoThreads {
+    public static void main(String[] args) throws Exception {
+      HAL.initialize();
+      Thread other = new Thread(() -> IntegraSim.start(sim -> {}));
+      other.start();
+      LockSupport.parkNanos(500_000); // the other one is busy with its first start now
+      IntegraSim.start(sim -> {});
+      HAL.shutdown();
+      other.join();
+      System.out.println(stopped() ? "passed" : "java.: a bridge runs after the shutdown");
+      System.exit(0);
+    }
+  }
+
+  @Test
+  void nothingStartsWhileTheProcessEnds() throws Exception {
+    assertEquals("passed", runInOwnProcess(StartWhileEnding.class, "", 0));
+  }
+
+  static final class StartWhileEnding {
+    public static void main(String[] args) {
+      HAL.initialize();
+      Runtime.getRuntime().addShutdownHook(new Thread(StartWhileEnding::startTwice));
+      System.exit(0);
+    }
+
+    private static void startTwice() {
+      IntegraSim.start(sim -> {});
+      IntegraSim.start(sim -> {});
+      System.out.println(running() ? "java.: a bridge runs in an ending process" : "passed");
+    }
+  }
+
   /** Exiting inside the device list used to wait for itself. */
   @Test
   void theProgramCanExitWhileItListsItsDevices() throws Exception {
