@@ -1,0 +1,80 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "group": "io.github.integra3646",
+    "module": "integra-sim-bridge",
+    "version": "0.1.0",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "9.4.1"
+    }
+  },
+  "variants": [
+    {
+      "name": "apiElements",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.jvm.version": 25,
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-api"
+      },
+      "files": [
+        {
+          "name": "integra-sim-bridge-0.1.0.jar",
+          "url": "integra-sim-bridge-0.1.0.jar",
+          "size": 35793,
+          "sha512": "16f9d82c276a7c70ec0ead7fee08fb6351ecdf425fd38bba20d0c8e2b02c9603373cf3b2abe25d810b2778a036cb5e4ca03062ccb1e490ad169c6743822075fe",
+          "sha256": "5606ea8ad36309da08160fb9185cc997a3bb89d6a1a90eb143ac7381f729471d",
+          "sha1": "668ca0910e3bf166edd967d72db48e91515ab21f",
+          "md5": "b31ff47f633ecc411d1a4ae6111f4747"
+        }
+      ]
+    },
+    {
+      "name": "runtimeElements",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.jvm.version": 25,
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "integra-sim-bridge-0.1.0.jar",
+          "url": "integra-sim-bridge-0.1.0.jar",
+          "size": 35793,
+          "sha512": "16f9d82c276a7c70ec0ead7fee08fb6351ecdf425fd38bba20d0c8e2b02c9603373cf3b2abe25d810b2778a036cb5e4ca03062ccb1e490ad169c6743822075fe",
+          "sha256": "5606ea8ad36309da08160fb9185cc997a3bb89d6a1a90eb143ac7381f729471d",
+          "sha1": "668ca0910e3bf166edd967d72db48e91515ab21f",
+          "md5": "b31ff47f633ecc411d1a4ae6111f4747"
+        }
+      ]
+    },
+    {
+      "name": "sourcesElements",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "integra-sim-bridge-0.1.0-sources.jar",
+          "url": "integra-sim-bridge-0.1.0-sources.jar",
+          "size": 14242,
+          "sha512": "e114d81caddb202d8ff3e93ad7b3b2d82f8dd1fd5649cb7a45a0bed0a64415542a7fb84c1f19bee559fed639fb22eedcbe5adff4f37725a5b18126adfd2bbb4a",
+          "sha256": "9110607cabdcbbdb042bfccb364087a10012658dbe8c3b52997a716ac24870a9",
+          "sha1": "c03044f56f108261f96501caefff15af6c38abfc",
+          "md5": "081a642368a83c58baa9d507701a3c4e"
+        }
+      ]
+    }
+  ]
+}
