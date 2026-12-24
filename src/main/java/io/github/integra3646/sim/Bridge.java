@@ -3,9 +3,11 @@ package io.github.integra3646.sim;
 import java.io.IOException;
 import java.net.SocketTimeoutException;
 import java.nio.ByteBuffer;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.locks.LockSupport;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.DoubleConsumer;
@@ -21,6 +23,20 @@ final class Bridge {
   /** After this long without a STATE the connection is given up. */
   static final int LOST_MS = 1000;
 
+  /**
+   * More states per second than any simulator needs. The rest waits in the TCP buffers, so a
+   * simulator gone wild cannot keep HAL and Phoenix busy.
+   */
+  private static final int MAX_STATES_PER_S = 1000;
+
+  /** This many may arrive at once, after a hiccup of the simulator. */
+  private static final int BURST = 50;
+
+  /** All devices together have this long to answer before the bridge starts without them. */
+  private static final int PREPARE_MS = 3000;
+
+  private static final double PREPARE_TRY_S = 0.5;
+  private static final int CLOSE_MS = 1000;
   private static final int HANDSHAKE_MS = 2000;
   private static final int RETRY_MS = 250;
   private static final int REFUSED_RETRY_MS = 2000;
@@ -70,7 +86,7 @@ final class Bridge {
   private void run() {
     report("waiting for the simulator on 127.0.0.1:" + port);
     try {
-      devices.forEach(Device::prepare);
+      prepare();
     } catch (RuntimeException | LinkageError e) {
       report("a device could not be prepared: " + e);
     }
@@ -78,6 +94,9 @@ final class Bridge {
       int pause = RETRY_MS;
       try (Connection link = new Connection(port)) {
         connection = link;
+        if (closed) {
+          return; // close() may have come before it could see this connection
+        }
         boolean[] matched = handshake(link);
         try {
           exchange(link, matched);
@@ -95,7 +114,9 @@ final class Bridge {
       } catch (IOException e) {
         // Nobody is listening yet. This is normal while the simulator is closed.
       } catch (RuntimeException | LinkageError e) {
-        report("internal error, trying again: " + e);
+        if (!closed) {
+          report("internal error, trying again: " + e);
+        }
         pause = REFUSED_RETRY_MS;
       }
       try {
@@ -103,6 +124,22 @@ final class Bridge {
       } catch (InterruptedException e) {
         return;
       }
+    }
+  }
+
+  private void prepare() {
+    long deadline = System.nanoTime() + PREPARE_MS * 1_000_000L;
+    List<Device> waiting = new ArrayList<>(devices);
+    while (!waiting.isEmpty() && !closed && System.nanoTime() < deadline) {
+      waiting.removeIf(
+          device -> {
+            double left = (deadline - System.nanoTime()) / 1e9;
+            return left > 0 && !closed && device.prepare(Math.min(left, PREPARE_TRY_S));
+          });
+    }
+    if (!waiting.isEmpty() && !closed) {
+      report("no answer from " + String.join(", ", waiting.stream().map(Device::name).toList())
+          + "; their neutral mode or offset may be wrong");
     }
   }
 
@@ -136,6 +173,7 @@ final class Bridge {
     ByteBuffer reply = Protocol.buffer(Protocol.commandBytes(devices));
     boolean moving = true;
     long last = System.nanoTime();
+    long nextTurn = last;
     try {
       while (true) {
         Connection.Message message;
@@ -157,6 +195,10 @@ final class Bridge {
         requireVersionAndType(message.header(), Protocol.STATE);
         ByteBuffer state = message.payload();
         Protocol.checkState(state, stateBytes);
+        nextTurn = waitForTurn(nextTurn);
+        if (closed) {
+          return;
+        }
         last = System.nanoTime();
         moving = true;
         int seq = state.getInt();
@@ -173,10 +215,21 @@ final class Bridge {
         link.write(reply);
       }
     } finally {
-      if (moving) {
+      if (moving && !closed) {
         stop(matched);
       }
     }
+  }
+
+  /** Spaces the states out, but lets up to {@link #BURST} through at once. */
+  private static long waitForTurn(long turn) {
+    long spacing = 1_000_000_000L / MAX_STATES_PER_S;
+    long now = System.nanoTime();
+    long mine = Math.max(turn, now - BURST * spacing);
+    if (mine > now) {
+      LockSupport.parkNanos(mine - now);
+    }
+    return mine + spacing;
   }
 
   private void stop(boolean[] matched) {
@@ -213,7 +266,7 @@ final class Bridge {
     }
     for (Protocol.Missing missing : welcome.missing()) {
       problems.append("\n  ").append(DeviceKind.labelOf(missing.kind())).append(" \"")
-          .append(missing.name()).append("\": in robot.sim.json, but not in the robot code");
+          .append(missing.name()).append("\": in the simulator, but not in the robot code");
     }
     return "connected to " + welcome.simulator() + ", " + count + " of " + devices.size()
         + " devices matched" + problems;
@@ -232,7 +285,7 @@ final class Bridge {
     return e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
   }
 
-  /** For tests. The robot program never closes the bridge; the thread ends with the process. */
+  /** Ends the connection. When this returns, no device is touched any more. */
   void close() throws InterruptedException {
     closed = true;
     thread.interrupt();
@@ -244,6 +297,6 @@ final class Bridge {
         // Already gone.
       }
     }
-    thread.join(5000);
+    thread.join(CLOSE_MS);
   }
 }

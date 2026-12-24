@@ -3,38 +3,45 @@ package io.github.integra3646.sim;
 import java.io.Closeable;
 import java.io.EOFException;
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
-import java.net.Socket;
 import java.net.SocketTimeoutException;
+import java.net.StandardSocketOptions;
 import java.nio.ByteBuffer;
+import java.nio.channels.SelectionKey;
+import java.nio.channels.Selector;
+import java.nio.channels.SocketChannel;
 
-/** Splits the TCP stream into messages. A read timeout in the middle of a message loses nothing. */
+/**
+ * Splits the TCP stream into messages. Nothing waits longer than its deadline, neither reading nor
+ * writing. A read timeout in the middle of a message loses nothing.
+ */
 final class Connection implements Closeable {
   private static final int CONNECT_TIMEOUT_MS = 1000;
 
+  /** A simulator that leaves our small answers unread for this long is stuck. */
+  private static final int WRITE_TIMEOUT_MS = 100;
+
   record Message(Protocol.Header header, ByteBuffer payload) {}
 
-  private final Socket socket;
-  private final InputStream in;
-  private final OutputStream out;
+  private final SocketChannel channel;
+  private final Selector selector;
+  private final SelectionKey key;
   private final ByteBuffer received =
       Protocol.buffer(Protocol.HEADER_BYTES + Protocol.MAX_PAYLOAD_BYTES);
   private Protocol.Header header;
 
-  @SuppressWarnings("resource") // closed by close(), or here when connecting fails
   Connection(int port) throws IOException {
-    socket = new Socket();
+    InetAddress loopback = InetAddress.getByAddress(new byte[] {127, 0, 0, 1});
+    selector = Selector.open();
+    channel = SocketChannel.open();
     try {
-      InetAddress loopback = InetAddress.getByAddress(new byte[] {127, 0, 0, 1});
-      socket.setTcpNoDelay(true);
-      socket.connect(new InetSocketAddress(loopback, port), CONNECT_TIMEOUT_MS);
-      in = socket.getInputStream();
-      out = socket.getOutputStream();
+      channel.setOption(StandardSocketOptions.TCP_NODELAY, true);
+      channel.socket().connect(new InetSocketAddress(loopback, port), CONNECT_TIMEOUT_MS);
+      channel.configureBlocking(false);
+      key = channel.register(selector, SelectionKey.OP_READ);
     } catch (IOException e) {
-      socket.close();
+      close();
       throw e;
     }
   }
@@ -59,26 +66,45 @@ final class Connection implements Closeable {
   }
 
   private void fill(int bytes, long deadline) throws IOException {
-    while (received.position() < bytes) {
-      long left = (deadline - System.nanoTime()) / 1_000_000;
-      if (left <= 0) {
-        throw new SocketTimeoutException();
-      }
-      socket.setSoTimeout((int) left);
-      int count = in.read(received.array(), received.position(), bytes - received.position());
+    received.limit(bytes);
+    while (received.hasRemaining()) {
+      int count = channel.read(received);
       if (count < 0) {
         throw new EOFException("the simulator closed the connection");
       }
-      received.position(received.position() + count);
+      if (count == 0) {
+        await(SelectionKey.OP_READ, deadline);
+      }
     }
   }
 
   void write(ByteBuffer message) throws IOException {
-    out.write(message.array(), 0, message.limit());
+    long deadline = System.nanoTime() + WRITE_TIMEOUT_MS * 1_000_000L;
+    while (message.hasRemaining()) {
+      if (channel.write(message) == 0) {
+        try {
+          await(SelectionKey.OP_WRITE, deadline);
+        } catch (SocketTimeoutException e) {
+          throw new IOException("the simulator does not read our answers", e);
+        }
+      }
+    }
   }
 
+  private void await(int operation, long deadline) throws IOException {
+    long left = (deadline - System.nanoTime()) / 1_000_000;
+    if (left <= 0) {
+      throw new SocketTimeoutException();
+    }
+    key.interestOps(operation);
+    selector.select(left);
+    selector.selectedKeys().clear();
+  }
+
+  /** Any thread may call this; it ends a wait in the thread that uses the connection. */
   @Override
   public void close() throws IOException {
-    socket.close();
+    channel.close();
+    selector.close();
   }
 }

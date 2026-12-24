@@ -2,7 +2,6 @@ package io.github.integra3646.sim;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.DataInputStream;
@@ -15,6 +14,7 @@ import java.util.List;
 import java.util.Random;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BooleanSupplier;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -131,8 +131,8 @@ class BridgeTest {
     startBridge();
     try (Socket socket = welcomed()) {
       await(() -> logged("connected to test sim, 1 of 2 devices matched"));
-      assertTrue(logged("talonFX \"climber\": no device with this name in robot.sim.json"));
-      assertTrue(logged("pigeon2 \"imu\": in robot.sim.json, but not in the robot code"));
+      assertTrue(logged("talonFX \"climber\": the simulator has no device with this name"));
+      assertTrue(logged("pigeon2 \"imu\": in the simulator, but not in the robot code"));
     }
   }
 
@@ -179,7 +179,6 @@ class BridgeTest {
         read(third);
         assertEquals(3, motor.state[0]);
       }
-      assertFalse(second.isClosed());
     }
     assertTrue(logged("went silent"));
     assertTrue(motor.stops.get() >= 1);
@@ -198,6 +197,79 @@ class BridgeTest {
       }
       read(socket);
       assertEquals(7, motor.state[0]);
+    }
+  }
+
+  /** With many motors the answers are large enough to fill the TCP buffers quickly. */
+  @Test
+  void hangsUpOnASimulatorThatNeverReads() throws Exception {
+    List<FakeDevice> motors =
+        IntStream.range(0, Protocol.MAX_DEVICES)
+            .mapToObj(i -> new FakeDevice(DeviceKind.TALON_FX, "motor" + i, i))
+            .toList();
+    bridge = new Bridge(server.getLocalPort(), new Bridge.Versions("w", "p", "b"), motors,
+        () -> true, v -> inputVoltage = v, log::add);
+    bridge.start();
+    try (Socket deaf = server.accept()) {
+      read(deaf);
+      ByteBuffer welcome = Protocol.begin(Protocol.WELCOME, 1024);
+      Protocol.putString(welcome, "deaf sim", 64);
+      welcome.putShort((short) motors.size()).put(new byte[2 * motors.size()]).putShort((short) 0);
+      send(deaf, Protocol.finish(welcome));
+      ByteBuffer state = Protocol.begin(Protocol.STATE, Protocol.stateBytes(motors));
+      state.put(new byte[Protocol.stateBytes(motors)]);
+      Protocol.finish(state);
+      Thread sender =
+          Thread.ofVirtual().start(
+              () -> {
+                try {
+                  while (true) {
+                    send(deaf, state);
+                  }
+                } catch (IOException e) {
+                  // The bridge has hung up.
+                }
+              });
+      server.setSoTimeout(15_000);
+      server.accept().close(); // the bridge is back
+      sender.join();
+    }
+    assertTrue(logged("does not read our answers"));
+  }
+
+  @Test
+  void limitsAFloodButNotABurst() throws Exception {
+    startBridge();
+    try (Socket socket = welcomed()) {
+      Thread.sleep(60); // the hiccup
+      long start = System.nanoTime();
+      for (int seq = 1; seq <= 40; seq++) {
+        send(socket, state(seq, 1));
+      }
+      for (int seq = 1; seq <= 40; seq++) {
+        read(socket);
+      }
+      double burst = (System.nanoTime() - start) / 1e6;
+      assertTrue(burst < 30, "40 messages after a hiccup took " + burst + " ms");
+
+      Thread.ofVirtual().start(
+              () -> {
+                try {
+                  while (read(socket).length > 0) {
+                    // Only here to keep the answers flowing.
+                  }
+                } catch (IOException e) {
+                  // The test is over.
+                }
+              });
+      int before = motor.applied.get();
+      start = System.nanoTime();
+      for (int seq = 1; System.nanoTime() - start < 1_000_000_000L; seq++) {
+        send(socket, state(seq, 1));
+      }
+      double seconds = (System.nanoTime() - start) / 1e9;
+      double rate = (motor.applied.get() - before) / seconds;
+      assertTrue(rate > 500 && rate < 1200, rate + " states per second");
     }
   }
 

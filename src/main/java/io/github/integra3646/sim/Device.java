@@ -10,8 +10,15 @@ interface Device {
 
   int canId();
 
-  /** Runs once on the bridge thread before anything else, so it may take a moment. */
-  default void prepare() {}
+  /**
+   * Asks the device for what the bridge needs from it. Runs on the bridge thread before anything
+   * else, and again after a failure.
+   *
+   * @return false if the device did not answer within the timeout
+   */
+  default boolean prepare(double timeoutSeconds) {
+    return true;
+  }
 
   /** The motor model the simulator calculates with, see docs/PROTOCOL.md. */
   default void model(byte model) {}

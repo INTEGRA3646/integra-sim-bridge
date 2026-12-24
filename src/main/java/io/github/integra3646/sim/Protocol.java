@@ -195,8 +195,8 @@ final class Protocol {
 
   static String describe(byte result) {
     return switch (result) {
-      case UNKNOWN_NAME -> "no device with this name in robot.sim.json";
-      case WRONG_KIND -> "robot.sim.json has a different kind of device under this name";
+      case UNKNOWN_NAME -> "the simulator has no device with this name";
+      case WRONG_KIND -> "the simulator has a different kind of device under this name";
       default -> "not accepted (code " + (result & 0xFF) + ")";
     };
   }
