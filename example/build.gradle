@@ -1,0 +1,85 @@
+plugins {
+    id 'java'
+    id 'application'
+    id 'org.wpilib.GradleRIO' version '2027.1-1.0-beta'
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_25
+    targetCompatibility = JavaVersion.VERSION_25
+}
+
+// Only this example needs the next block: it tests the bridge of the same checkout. Your own robot
+// project gets it from the address in vendordeps/IntegraSimBridge.json.
+repositories {
+    maven {
+        name = 'checkout'
+        url = file('../maven')
+        content { includeGroup 'io.github.integra3646' }
+    }
+}
+
+deploy {
+    targets {
+        systemcore(getTargetTypeClass('Systemcore')) {
+            team = project.wpilib.getTeamNumber()
+            useDefaultSystemcoreHostName()
+            debug = project.wpilib.getDebugOrDefault(false)
+
+            artifacts {
+                wpilibJava(getArtifactTypeClass('WPILibJavaArtifact')) {
+                    debugJni = false
+                }
+            }
+        }
+    }
+}
+
+def deployArtifact = deploy.targets.systemcore.artifacts.wpilibJava
+
+wpi.java.runSimWithDebugJni = false
+
+dependencies {
+    annotationProcessor wpi.java.deps.wpilibAnnotations()
+    implementation wpi.java.deps.wpilib()
+    implementation wpi.java.vendor.java()
+
+    systemcoreDebug wpi.java.deps.wpilibJniDebug(wpi.platforms.systemcore)
+    systemcoreDebug wpi.java.vendor.jniDebug(wpi.platforms.systemcore)
+
+    systemcoreRelease wpi.java.deps.wpilibJniRelease(wpi.platforms.systemcore)
+    systemcoreRelease wpi.java.vendor.jniRelease(wpi.platforms.systemcore)
+
+    nativeDebug wpi.java.deps.wpilibJniDebug(wpi.platforms.desktop)
+    nativeDebug wpi.java.vendor.jniDebug(wpi.platforms.desktop)
+    simulationDebug wpi.sim.enableDebug()
+
+    nativeRelease wpi.java.deps.wpilibJniRelease(wpi.platforms.desktop)
+    nativeRelease wpi.java.vendor.jniRelease(wpi.platforms.desktop)
+    simulationRelease wpi.sim.enableRelease()
+
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.1'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+// The simulator is the Driver Station: it connects to WPILib's WebSocket server on port 3300. The
+// extension of the official Driver Station must stay off, it would override the simulator.
+wpi.sim.addWebsocketsServer().defaultEnabled = true
+
+application.mainClass = 'first.Main'
+
+deployArtifact.configureApplication(application)
+wpi.java.configureApplication(application)
+wpi.java.configureTestTasks(test)
+
+test {
+    useJUnitPlatform()
+    // Not the normal port, so that a running simulator does not take part in the test.
+    environment 'INTEGRA_SIM_PORT', '36461'
+    testLogging.exceptionFormat = 'full'
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.compilerArgs.add '-XDstringConcat=inline'
+}
