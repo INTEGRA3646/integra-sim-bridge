@@ -1,0 +1,52 @@
+name: test
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 25
+          cache: gradle
+      # WPILib's Maven server often answers 502. What was downloaded stays in the Gradle cache.
+      - name: Download dependencies
+        run: |
+          fetch() {
+            for try in 1 2 3 4 5 6; do
+              "$@" && return 0
+              sleep 10
+            done
+            return 1
+          }
+          fetch ./gradlew -q testClasses realRobotClasses extractReleaseNative
+          cd example
+          fetch ../gradlew -q testClasses extractReleaseNative
+      - name: Library
+        run: ./gradlew test checkPublished
+      - name: Example robot, end to end
+        working-directory: example
+        run: ../gradlew build installDist
