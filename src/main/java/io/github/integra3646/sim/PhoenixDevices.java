@@ -21,7 +21,7 @@ final class PhoenixDevices {
       String name, int canId, TalonFXSimState sim, StatusSignal<BridgeOutputValue> output)
       implements Device {
     private static final double OUTPUT_HZ = 250;
-    private static final double FIRST_UPDATE_S = 1;
+    private static final double PATIENCE_S = 2;
 
     static final byte DRIVEN = 0;
     static final byte BRAKE = 1;
@@ -40,10 +40,10 @@ final class PhoenixDevices {
 
     @Override
     public void prepare() {
-      // Right after its creation a simulated motor does not answer yet, and Phoenix would print an
-      // error. The fixed rate also keeps the signal alive after optimizeBusUtilization.
-      output.waitForUpdate(FIRST_UPDATE_S, false);
-      output.setUpdateFrequency(OUTPUT_HZ);
+      // A fixed rate keeps the signal alive after optimizeBusUtilization. A motor that was just
+      // created answers late; Phoenix prints an error if it takes longer than the timeout.
+      output.waitForUpdate(PATIENCE_S, false);
+      output.setUpdateFrequency(OUTPUT_HZ, PATIENCE_S);
     }
 
     /**
