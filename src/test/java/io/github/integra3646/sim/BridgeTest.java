@@ -189,9 +189,10 @@ class BridgeTest {
     try (Socket socket = welcomed()) {
       byte[] message = new byte[state(1, 7).limit()];
       state(1, 7).get(message);
-      for (byte one : message) {
-        socket.getOutputStream().write(one);
-        Thread.sleep(4); // longer in total than the silence limit
+      // Longer in total than the silence limit, but far from the limit for giving up.
+      for (int from = 0; from < message.length; from += 15) {
+        socket.getOutputStream().write(message, from, Math.min(15, message.length - from));
+        Thread.sleep(30);
       }
       read(socket);
       assertEquals(7, motor.state[0]);
