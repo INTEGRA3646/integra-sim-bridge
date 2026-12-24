@@ -29,9 +29,19 @@ Desteklenen cihazlar: TalonFX, CANcoder, Pigeon 2, REV PDH ve Systemcore giriş 
 
 4. Simülatörü açın ve `./gradlew run` ile robot kodunu başlatın. Sıra önemli değildir.
 
-- Adlar, simülatördeki `robot.sim.json` dosyasının `id` değerleridir. Eşleşmeyen cihazlar bağlanınca iki tarafta da listelenir.
+- Adlar sabittir ve aynen yazılmalıdır (`fl` ön sol, `fr` ön sağ, `bl` arka sol, `br` arka sağ):
+
+  | Ad | Cihaz |
+  |---|---|
+  | `fl_drive`, `fr_drive`, `bl_drive`, `br_drive` | sürüş motoru (TalonFX) |
+  | `fl_steer`, `fr_steer`, `bl_steer`, `br_steer` | yön motoru (TalonFX) |
+  | `fl_abs`, `fr_abs`, `bl_abs`, `br_abs` | modül açısı (CANcoder) |
+  | `imu` | Pigeon 2 |
+  | `pdh` | REV PDH |
+
+  Eşleşmeyen cihazlar bağlanınca iki tarafta da listelenir.
 - `ChassisReference`, motorun robota **nasıl takıldığını** söyler; koddaki `Inverted` ayarından ayrıdır. Ters takılı motor için `Clockwise_Positive` yazın. Ayrıntı: [birimler ve yönler](docs/PROTOCOL.md#units-and-signs).
-- CANcoder'da `MagnetOffset` ayarlıysa aynı değeri `cancoder(ad, encoder, yön, offset)` ile verin.
+- CANcoder'da `MagnetOffset` ayarlıysa aynı değeri `cancoder(ad, encoder, yön, offset)` ile verin. CANcoder ayarını `start` satırından önce yapın.
 - CAN ID'leri bütün hatlar genelinde farklı olmalıdır; Phoenix simülasyonu hatları ayırmaz.
 - Bağlantı noktası 3646'dır. Değiştirmek için `INTEGRA_SIM_PORT` ortam değişkenini kullanın.
 
@@ -39,11 +49,12 @@ Desteklenen cihazlar: TalonFX, CANcoder, Pigeon 2, REV PDH ve Systemcore giriş 
 
 ## Gerçek robotta
 
-`IntegraSim.start` gerçek robotta **hiçbir şey yapmaz**: cihaz listesini istemez, iş parçacığı veya ağ bağlantısı açmaz, simülasyon sınıflarını yüklemez. Bu, her değişiklikte [bir testle](src/test/java/io/github/integra3646/sim/RealRobotTest.java) denetlenir. Test, Systemcore yanıtı veren sahte bir HAL kullanır; robotun kendisinde henüz denenmedi.
+`IntegraSim.start` gerçek robotta **hiçbir şey yapmaz**: cihaz listesini istemez, iş parçacığı veya ağ bağlantısı açmaz, simülasyon sınıflarını yüklemez. Bu, her değişiklikte [bir testle](src/test/java/io/github/integra3646/sim/RealRobotTest.java) denetlenir. Test, Systemcore yanıtı veren veya hata fırlatan sahte bir HAL kullanır; robotun kendisinde henüz denenmedi.
 
 ## Simülasyonda
 
 - Köprü ayrı bir iş parçacığında çalışır; robot kodu onu hiç beklemez.
+- Program kapanırken köprü de kapanır. `start` bir `IntegraSim` döndürür; `close()` yalnızca aynı süreçte birden çok robot kuran testlerde gerekir.
 - Simülatör kapalıysa, donarsa veya yeniden başlarsa robot kodu çalışmaya devam eder ve köprü kendiliğinden yeniden bağlanır.
 - 100 ms veri gelmezse simülatör motorları 0 V yapar, köprü de hızları ve akımları sıfırlar.
 - Sürüm uymuyorsa bağlantı, nedeni iki tarafta da yazılarak reddedilir.
@@ -69,4 +80,4 @@ cd example && ../gradlew test   # örnek robotun baştan sona testi
 
 Mesaj düzeni: [`docs/PROTOCOL.md`](docs/PROTOCOL.md).
 
-Lisans: MIT.
+Lisans: Bu repodaki kendi kodumuz [MIT](LICENSE) lisanslıdır. Gradle sarmalayıcısı, CTRE'nin vendordep dosyası ve WPILib şablonundan gelen dosyalar kendi koşullarına tabidir: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
