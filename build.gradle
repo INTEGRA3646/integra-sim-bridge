@@ -71,14 +71,23 @@ publishing {
     }
 }
 
-// The committed jar must be the one these sources give.
+// What robot projects download must be what these sources give.
 tasks.register('checkPublished') {
     dependsOn 'jar'
     def built = tasks.named('jar').flatMap { it.archiveFile }
     def published = file("maven/io/github/integra3646/integra-sim-bridge/$version/integra-sim-bridge-${version}.jar")
+    def vendordep = file('IntegraSimBridge.json')
+    def installed = file('example/vendordeps/IntegraSimBridge.json')
+    def expected = "\"version\": \"$version\""
     doLast {
         if (!published.exists() || published.bytes != built.get().asFile.bytes) {
             throw new GradleException("$published is not up to date, run ./gradlew publish")
+        }
+        if (vendordep.text.count(expected) != 2) {
+            throw new GradleException("$vendordep does not name version $version twice")
+        }
+        if (vendordep.text != installed.text) {
+            throw new GradleException("$installed differs from $vendordep")
         }
     }
 }

@@ -27,11 +27,11 @@
         {
           "name": "integra-sim-bridge-0.1.0.jar",
           "url": "integra-sim-bridge-0.1.0.jar",
-          "size": 35793,
-          "sha512": "16f9d82c276a7c70ec0ead7fee08fb6351ecdf425fd38bba20d0c8e2b02c9603373cf3b2abe25d810b2778a036cb5e4ca03062ccb1e490ad169c6743822075fe",
-          "sha256": "5606ea8ad36309da08160fb9185cc997a3bb89d6a1a90eb143ac7381f729471d",
-          "sha1": "668ca0910e3bf166edd967d72db48e91515ab21f",
-          "md5": "b31ff47f633ecc411d1a4ae6111f4747"
+          "size": 35867,
+          "sha512": "d2b0ab3a94ef36ee1607905ba5a243ba70834abbe4345dbd01a54bc3478bd32823b75657d57d2575b0a423364cbc0a30010091db70daa27bed99437abe2d17c4",
+          "sha256": "f683f5707c2ef482c7c499d3f9ab68ab18fad92092f8809ef9b4d58cf5597ba1",
+          "sha1": "a3fa1de862ca4c681101bd63d1ab7615fc43549e",
+          "md5": "c975470bb844bf6bd785031fe54a8e3f"
         }
       ]
     },
@@ -48,11 +48,11 @@
         {
           "name": "integra-sim-bridge-0.1.0.jar",
           "url": "integra-sim-bridge-0.1.0.jar",
-          "size": 35793,
-          "sha512": "16f9d82c276a7c70ec0ead7fee08fb6351ecdf425fd38bba20d0c8e2b02c9603373cf3b2abe25d810b2778a036cb5e4ca03062ccb1e490ad169c6743822075fe",
-          "sha256": "5606ea8ad36309da08160fb9185cc997a3bb89d6a1a90eb143ac7381f729471d",
-          "sha1": "668ca0910e3bf166edd967d72db48e91515ab21f",
-          "md5": "b31ff47f633ecc411d1a4ae6111f4747"
+          "size": 35867,
+          "sha512": "d2b0ab3a94ef36ee1607905ba5a243ba70834abbe4345dbd01a54bc3478bd32823b75657d57d2575b0a423364cbc0a30010091db70daa27bed99437abe2d17c4",
+          "sha256": "f683f5707c2ef482c7c499d3f9ab68ab18fad92092f8809ef9b4d58cf5597ba1",
+          "sha1": "a3fa1de862ca4c681101bd63d1ab7615fc43549e",
+          "md5": "c975470bb844bf6bd785031fe54a8e3f"
         }
       ]
     },
@@ -68,11 +68,11 @@
         {
           "name": "integra-sim-bridge-0.1.0-sources.jar",
           "url": "integra-sim-bridge-0.1.0-sources.jar",
-          "size": 14242,
-          "sha512": "e114d81caddb202d8ff3e93ad7b3b2d82f8dd1fd5649cb7a45a0bed0a64415542a7fb84c1f19bee559fed639fb22eedcbe5adff4f37725a5b18126adfd2bbb4a",
-          "sha256": "9110607cabdcbbdb042bfccb364087a10012658dbe8c3b52997a716ac24870a9",
-          "sha1": "c03044f56f108261f96501caefff15af6c38abfc",
-          "md5": "081a642368a83c58baa9d507701a3c4e"
+          "size": 14331,
+          "sha512": "e38509b83822bb4e954f288f1e4e4b4ae62327602330351e60e98d90e8e439201767f91a11ff86f4282cc75daffd5d9f8890c1ea47860894caa9e456dce04d65",
+          "sha256": "5cf9a037d1117a5b58cf5bca9a7f40802983620b95deb6606575db2d5a153635",
+          "sha1": "41e00c76a89ca5409aa1f0c31d54ee9b5b07560d",
+          "md5": "8d42d0a2eae520c0eac11a47b540fc99"
         }
       ]
     }
