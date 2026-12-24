@@ -1,0 +1,43 @@
+package io.github.integra3646.sim;
+
+import com.ctre.phoenix6.hardware.core.CoreCANcoder;
+import com.ctre.phoenix6.hardware.core.CorePigeon2;
+import com.ctre.phoenix6.hardware.core.CoreTalonFX;
+import com.ctre.phoenix6.sim.ChassisReference;
+import org.wpilib.hardware.power.PowerDistribution;
+
+/**
+ * The devices to connect to the simulator. Each name is the {@code id} in {@code robot.sim.json}.
+ *
+ * <p>In the simulator a positive motor voltage moves the mechanism in its positive direction: a
+ * drive wheel forward, a swerve module counter-clockwise seen from above. A motor or encoder that
+ * is mounted the other way around needs {@link ChassisReference#Clockwise_Positive}. That describes
+ * how the part is mounted, not the inversion configured in code, so a wrong inversion shows up as a
+ * robot that drives the wrong way.
+ */
+public interface SimDevices {
+  /** Adds a motor. Uses the orientation already set on {@code motor.getSimState()}. */
+  SimDevices talonFX(String name, CoreTalonFX motor);
+
+  /** Adds a motor and sets how it is mounted. */
+  SimDevices talonFX(String name, CoreTalonFX motor, ChassisReference orientation);
+
+  /** Adds an encoder. Uses the orientation and offset already set on its {@code getSimState()}. */
+  SimDevices cancoder(String name, CoreCANcoder encoder);
+
+  /**
+   * Adds an encoder and sets how it is mounted.
+   *
+   * @param sensorOffset the magnet offset configured on the real encoder, in rotations. The
+   *     simulator sends 0 for a wheel that points forward; with this offset the encoder reads 0
+   *     there too.
+   */
+  SimDevices cancoder(
+      String name, CoreCANcoder encoder, ChassisReference orientation, double sensorOffset);
+
+  /** Adds a gyro. */
+  SimDevices pigeon2(String name, CorePigeon2 gyro);
+
+  /** Adds the power distribution hub. */
+  SimDevices pdh(String name, PowerDistribution pdh);
+}
