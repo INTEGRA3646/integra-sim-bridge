@@ -39,6 +39,8 @@ wpi.java.configureTestTasks(test)
 test {
     useJUnitPlatform()
     dependsOn tasks.named('realRobotClasses')
+    // Not the normal port, so that a running simulator does not take part in the tests.
+    environment 'INTEGRA_SIM_PORT', '36460'
     systemProperty 'bridge.classes', sourceSets.main.output.classesDirs.asPath
     systemProperty 'realrobot.classes', sourceSets.realRobot.output.classesDirs.asPath
     testLogging.exceptionFormat = 'full'

@@ -11,8 +11,9 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.MatchResult;
 import java.util.regex.Pattern;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Runs the real library in a Java process whose HAL says "Systemcore". Only the two public classes
@@ -23,8 +24,10 @@ class RealRobotTest {
 
   @TempDir Path folder;
 
-  @Test
-  void startDoesNothingOnARealRobot() throws Exception {
+  /** A HAL that fails instead of answering must not reach the robot program either. */
+  @ParameterizedTest
+  @ValueSource(strings = {"systemcore", "unlinked", "uninitialized"})
+  void startDoesNothingOnARealRobot(String hal) throws Exception {
     String pkg = "io/github/integra3646/sim/";
     Path classes = Files.createDirectories(folder.resolve("bridge/" + pkg));
     for (String name : List.of("IntegraSim.class", "SimDevices.class")) {
@@ -42,6 +45,7 @@ class RealRobotTest {
         new ProcessBuilder(
                 Path.of(System.getProperty("java.home"), "bin", "java").toString(),
                 "-Xlog:class+load:file=\"" + loaded + "\"",
+                "-Dhal=" + hal,
                 "-cp",
                 classPath,
                 "realrobot.Main")

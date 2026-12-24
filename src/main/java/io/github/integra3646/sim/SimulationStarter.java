@@ -25,26 +25,47 @@ final class SimulationStarter implements SimDevices {
 
   private static final Pattern PHOENIX_JAR = Pattern.compile("wpiapi-java-([^/]+)\\.jar$");
 
-  private static boolean started;
+  private static Bridge current;
+  private static boolean hooked;
 
   private final List<Device> devices = new ArrayList<>();
 
-  static synchronized void start(Consumer<SimDevices> configure) {
-    if (started) {
-      log("start was called twice, the second call is ignored");
-      return;
-    }
+  /** Returns what ends this bridge. A second robot in the same process replaces the first. */
+  static synchronized Runnable start(Consumer<SimDevices> configure) {
     SimulationStarter list = new SimulationStarter();
     configure.accept(list);
-    new Bridge(
+    if (current != null) {
+      log("start was called again, the new device list replaces the old one");
+      stop(current);
+    }
+    if (!hooked) {
+      // Native code is unloaded at the end of the process and must not be in use then.
+      Runtime.getRuntime().addShutdownHook(new Thread(() -> stop(current), "integra-sim-stop"));
+      hooked = true;
+    }
+    Bridge bridge =
+        new Bridge(
             port(System.getenv(PORT_VARIABLE)),
             versions(),
             list.devices,
             () -> RobotState.isEnabled() && !RobotState.isEStopped(),
             SystemcoreSim::setVInVoltage,
-            SimulationStarter::log)
-        .start();
-    started = true;
+            SimulationStarter::log);
+    bridge.start();
+    current = bridge;
+    return () -> stop(bridge);
+  }
+
+  private static synchronized void stop(Bridge bridge) {
+    if (bridge == null || bridge != current) {
+      return;
+    }
+    current = null;
+    try {
+      bridge.close();
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+    }
   }
 
   static int port(String text) {
@@ -148,18 +169,17 @@ final class SimulationStarter implements SimDevices {
 
   @Override
   public SimDevices cancoder(String name, CoreCANcoder encoder) {
-    return add(name, () -> new PhoenixDevices.Cancoder(name, encoder));
+    return add(name, () -> new PhoenixDevices.Cancoder(name, encoder, null));
   }
 
   @Override
   public SimDevices cancoder(
-      String name, CoreCANcoder encoder, ChassisReference orientation, double sensorOffset) {
+      String name, CoreCANcoder encoder, ChassisReference orientation, double magnetOffset) {
     return add(
         name,
         () -> {
           encoder.getSimState().Orientation = orientation;
-          encoder.getSimState().SensorOffset = sensorOffset;
-          return new PhoenixDevices.Cancoder(name, encoder);
+          return new PhoenixDevices.Cancoder(name, encoder, magnetOffset);
         });
   }
 

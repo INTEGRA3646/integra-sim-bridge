@@ -15,22 +15,44 @@ import org.wpilib.framework.RobotBase;
  *     .pdh("pdh", pdh));
  * }</pre>
  */
-public final class IntegraSim {
-  private IntegraSim() {}
+public final class IntegraSim implements AutoCloseable {
+  private final Runnable stop;
+
+  private IntegraSim(Runnable stop) {
+    this.stop = stop;
+  }
 
   /**
-   * Starts the bridge in desktop simulation. On a real robot this returns at once: {@code devices}
-   * is not called and no other class of this library is loaded.
+   * Starts the bridge in desktop simulation. On a real robot this does nothing: {@code devices} is
+   * not called and no simulation class of this library is loaded.
+   *
+   * @return the running bridge. Robot programs can ignore it, the bridge ends with the program.
    */
-  public static void start(Consumer<SimDevices> devices) {
-    if (!RobotBase.isSimulation()) {
-      return;
-    }
+  public static IntegraSim start(Consumer<SimDevices> devices) {
+    boolean simulation;
     try {
-      SimulationStarter.start(devices);
-    } catch (Exception | LinkageError e) {
-      // A simulator problem must never stop the robot program.
-      System.err.println("integra-sim-bridge: not started: " + e);
+      simulation = RobotBase.isSimulation();
+    } catch (Throwable e) {
+      // Native code. Whatever goes wrong there, a robot in a match has to go on.
+      simulation = false;
+    }
+    Runnable stop = null;
+    if (simulation) {
+      try {
+        stop = SimulationStarter.start(devices);
+      } catch (Throwable e) {
+        // A simulator problem must never stop the robot program.
+        System.err.println("integra-sim-bridge: not started: " + e);
+      }
+    }
+    return new IntegraSim(stop);
+  }
+
+  /** Ends the bridge. Only needed by tests that create several robots in one process. */
+  @Override
+  public void close() {
+    if (stop != null) {
+      stop.run();
     }
   }
 }
