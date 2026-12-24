@@ -9,6 +9,8 @@ import java.nio.charset.StandardCharsets;
 import java.security.CodeSource;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
@@ -25,24 +27,21 @@ final class SimulationStarter implements SimDevices {
 
   private static final Pattern PHOENIX_JAR = Pattern.compile("wpiapi-java-([^/]+)\\.jar$");
 
-  private static Bridge current;
-  private static boolean hooked;
+  private static final AtomicReference<Bridge> CURRENT = new AtomicReference<>();
+  private static final AtomicBoolean HAL_HOOKED = new AtomicBoolean();
+  private static final AtomicBoolean JVM_HOOKED = new AtomicBoolean();
+  private static volatile boolean exiting;
 
   private final List<Device> devices = new ArrayList<>();
 
-  /** Returns what ends this bridge. A second robot in the same process replaces the first. */
-  static synchronized Runnable start(Consumer<SimDevices> configure) {
+  /**
+   * Returns what ends this bridge. A second robot in the same process replaces the first. There are
+   * no locks here: the device list is robot code and may do anything, even end the process.
+   */
+  static Runnable start(Consumer<SimDevices> configure) {
     SimulationStarter list = new SimulationStarter();
     configure.accept(list);
-    if (current != null) {
-      log("start was called again, the new device list replaces the old one");
-      stop(current);
-    }
-    if (!hooked) {
-      // Native code is unloaded at the end of the process and must not be in use then.
-      Runtime.getRuntime().addShutdownHook(new Thread(() -> stop(current), "integra-sim-stop"));
-      hooked = true;
-    }
+    endWithTheProgram();
     Bridge bridge =
         new Bridge(
             port(System.getenv(PORT_VARIABLE)),
@@ -51,20 +50,53 @@ final class SimulationStarter implements SimDevices {
             () -> RobotState.isEnabled() && !RobotState.isEStopped(),
             SystemcoreSim::setVInVoltage,
             SimulationStarter::log);
-    bridge.start();
-    current = bridge;
-    return () -> stop(bridge);
+    Bridge previous = CURRENT.getAndSet(bridge);
+    if (previous != null) {
+      log("start was called again, the new device list replaces the old one");
+      previous.cancel();
+    }
+    if (exiting) {
+      bridge.cancel(); // the shutdown hook may have looked before this bridge was there
+    }
+    bridge.start(previous);
+    return () -> {
+      bridge.close();
+      CURRENT.compareAndSet(bridge, null);
+    };
   }
 
-  private static synchronized void stop(Bridge bridge) {
-    if (bridge == null || bridge != current) {
-      return;
+  /**
+   * A robot program that ends goes through HAL.shutdown(). One that is stopped from outside, or
+   * calls System.exit() itself, only runs the hooks of the JVM.
+   */
+  private static void endWithTheProgram() {
+    if (JVM_HOOKED.compareAndSet(false, true)) {
+      Runtime.getRuntime()
+          .addShutdownHook(
+              new Thread(
+                  () -> {
+                    exiting = true;
+                    closeCurrent();
+                  },
+                  "integra-sim-stop"));
     }
-    current = null;
-    try {
+    if (HAL_HOOKED.compareAndSet(false, true)) {
+      try {
+        HalShutdown.run(
+            () -> {
+              HAL_HOOKED.set(false);
+              closeCurrent();
+            });
+      } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+        log("cannot follow the shutdown of the HAL, only that of the process: " + e);
+      }
+    }
+  }
+
+  private static void closeCurrent() {
+    Bridge bridge = CURRENT.getAndSet(null);
+    if (bridge != null) {
       bridge.close();
-    } catch (InterruptedException e) {
-      Thread.currentThread().interrupt();
     }
   }
 

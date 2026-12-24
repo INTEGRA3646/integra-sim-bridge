@@ -2,6 +2,8 @@ package io.github.integra3646.sim;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.DataInputStream;
@@ -9,10 +11,14 @@ import java.io.IOException;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.net.SocketTimeoutException;
 import java.nio.ByteBuffer;
 import java.util.List;
 import java.util.Random;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.LockSupport;
 import java.util.function.BooleanSupplier;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterEach;
@@ -29,7 +35,7 @@ class BridgeTest {
   private final List<String> log = new CopyOnWriteArrayList<>();
   private volatile double inputVoltage;
   private ServerSocket server;
-  private Bridge bridge;
+  private volatile Bridge bridge;
 
   @BeforeEach
   void listen() throws IOException {
@@ -54,7 +60,7 @@ class BridgeTest {
   private void startBridge() {
     bridge = new Bridge(server.getLocalPort(), new Bridge.Versions("w", "p", "b"), devices,
         () -> true, v -> inputVoltage = v, log::add);
-    bridge.start();
+    bridge.start(null);
   }
 
   private static byte[] read(Socket socket) throws IOException {
@@ -209,7 +215,7 @@ class BridgeTest {
             .toList();
     bridge = new Bridge(server.getLocalPort(), new Bridge.Versions("w", "p", "b"), motors,
         () -> true, v -> inputVoltage = v, log::add);
-    bridge.start();
+    bridge.start(null);
     try (Socket deaf = server.accept()) {
       read(deaf);
       ByteBuffer welcome = Protocol.begin(Protocol.WELCOME, 1024);
@@ -225,6 +231,7 @@ class BridgeTest {
                 try {
                   while (true) {
                     send(deaf, state);
+                    LockSupport.parkNanos(1_300_000); // slower than a flood
                   }
                 } catch (IOException e) {
                   // The bridge has hung up.
@@ -238,38 +245,122 @@ class BridgeTest {
   }
 
   @Test
-  void limitsAFloodButNotABurst() throws Exception {
+  void acceptsABurstAfterAHiccup() throws Exception {
     startBridge();
     try (Socket socket = welcomed()) {
       Thread.sleep(60); // the hiccup
-      long start = System.nanoTime();
       for (int seq = 1; seq <= 40; seq++) {
         send(socket, state(seq, 1));
       }
       for (int seq = 1; seq <= 40; seq++) {
         read(socket);
       }
-      double burst = (System.nanoTime() - start) / 1e6;
-      assertTrue(burst < 30, "40 messages after a hiccup took " + burst + " ms");
+      assertEquals(40, motor.applied.get());
+    }
+  }
 
+  /** Nothing of a flood may wait in the TCP buffers and look like a living simulator later. */
+  @Test
+  void hangsUpOnAFlood() throws Exception {
+    startBridge();
+    long start = System.nanoTime();
+    try (Socket socket = welcomed()) {
       Thread.ofVirtual().start(
-              () -> {
-                try {
-                  while (read(socket).length > 0) {
-                    // Only here to keep the answers flowing.
-                  }
-                } catch (IOException e) {
-                  // The test is over.
-                }
-              });
-      int before = motor.applied.get();
-      start = System.nanoTime();
-      for (int seq = 1; System.nanoTime() - start < 1_000_000_000L; seq++) {
-        send(socket, state(seq, 1));
+          () -> {
+            try {
+              while (read(socket).length > 0) {
+                // This simulator does read the answers.
+              }
+            } catch (IOException e) {
+              // The bridge has hung up.
+            }
+          });
+      Thread.ofVirtual().start(
+          () -> {
+            try {
+              for (int seq = 1; ; seq++) {
+                send(socket, state(seq, 1));
+              }
+            } catch (IOException e) {
+              // The bridge has hung up.
+            }
+          });
+      server.setSoTimeout(5000);
+      try (Socket next = welcomed()) {
+        double ms = (System.nanoTime() - start) / 1e6;
+        int applied = motor.applied.get();
+        assertTrue(applied <= 51 + ms, applied + " states in " + ms + " ms");
+        assertEquals(1, motor.stops.get());
+        send(next, state(1, 8));
+        read(next);
+        assertEquals(8, motor.state[0]);
       }
-      double seconds = (System.nanoTime() - start) / 1e9;
-      double rate = (motor.applied.get() - before) / seconds;
-      assertTrue(rate > 500 && rate < 1200, rate + " states per second");
+    }
+    assertTrue(logged("more than 1000 states per second"));
+  }
+
+  @Test
+  void closingFromACallbackTouchesNoDeviceAnyMore() throws Exception {
+    CountDownLatch returned = new CountDownLatch(1);
+    bridge = new Bridge(server.getLocalPort(), new Bridge.Versions("w", "p", "b"), devices,
+        () -> true, v -> {
+          bridge.close();
+          returned.countDown();
+        }, log::add);
+    bridge.start(null);
+    try (Socket socket = welcomed()) {
+      send(socket, state(1, 1));
+      assertTrue(returned.await(500, TimeUnit.MILLISECONDS), "close() waits for its own thread");
+      assertEquals(0, read(socket).length);
+      bridge.close();
+      assertEquals(0, motor.applied.get() + motor.stops.get());
+    }
+  }
+
+  @Test
+  void closeWaitsEvenIfTheCallerIsInterrupted() throws Exception {
+    startBridge();
+    try (Socket socket = welcomed()) {
+      motor.pause = new CountDownLatch(1);
+      send(socket, state(1, 1));
+      await(() -> motor.applied.get() == 1);
+      Thread.ofVirtual().start(
+          () -> {
+            LockSupport.parkNanos(200_000_000);
+            motor.pause.countDown();
+          });
+      Thread.currentThread().interrupt();
+      bridge.close();
+      assertTrue(Thread.interrupted(), "the interruption must not get lost");
+      assertTrue(bridge.ended());
+    }
+  }
+
+  @Test
+  void aReplacementWaitsForAWorkerThatIsStuck() throws Exception {
+    startBridge();
+    Bridge first = bridge;
+    try (Socket socket = welcomed()) {
+      motor.pause = new CountDownLatch(1);
+      send(socket, state(1, 1));
+      await(() -> motor.applied.get() == 1);
+      first.close(); // gives up waiting after a while
+      assertFalse(first.ended());
+      Bridge second = new Bridge(server.getLocalPort(), new Bridge.Versions("w", "p", "b"),
+          List.of(), () -> true, v -> {}, log::add);
+      second.start(first);
+      second.cancel(); // replaced before it could begin
+      bridge = new Bridge(server.getLocalPort(), new Bridge.Versions("w", "p", "b"), List.of(),
+          () -> true, v -> {}, log::add);
+      bridge.start(second);
+      server.setSoTimeout(400);
+      assertThrows(SocketTimeoutException.class, server::accept);
+      motor.pause.countDown();
+      server.setSoTimeout(3000);
+      server.accept().close();
+      assertTrue(first.ended());
+      assertEquals(1, motor.applied.get());
+      assertEquals(0, motor.stops.get());
     }
   }
 

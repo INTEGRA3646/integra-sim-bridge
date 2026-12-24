@@ -69,12 +69,13 @@ final class Protocol {
   }
 
   /** Writes a COMMAND into {@code out}, which must fit {@link #commandBytes}. */
-  static void command(ByteBuffer out, int seq, boolean enabled, List<? extends Device> devices) {
+  static void command(
+      ByteBuffer out, int seq, boolean enabled, List<? extends Device> devices, Cancel cancel) {
     out.clear();
     putHeader(out, COMMAND);
     out.putInt(seq).put((byte) (enabled ? 1 : 0));
     for (Device device : devices) {
-      device.command(out);
+      device.command(out, cancel);
     }
     finish(out);
   }

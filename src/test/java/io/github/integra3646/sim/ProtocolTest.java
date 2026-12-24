@@ -61,7 +61,7 @@ class ProtocolTest {
   void writesTheDocumentedCommand() {
     drive.volts = -6;
     ByteBuffer out = Protocol.buffer(Protocol.commandBytes(devices));
-    Protocol.command(out, 7, true, devices);
+    Protocol.command(out, 7, true, devices, new Cancel());
     assertArrayEquals(hex(COMMAND), bytes(out));
   }
 
@@ -81,8 +81,8 @@ class ProtocolTest {
     Protocol.checkState(state, Protocol.stateBytes(devices));
     assertEquals(7, state.getInt());
     assertEquals(12.0, state.getDouble());
-    drive.apply(state);
-    imu.apply(state);
+    drive.apply(state, new Cancel());
+    imu.apply(state, new Cancel());
     assertArrayEquals(new double[] {1.5, -2, 11.5}, drive.state);
     assertArrayEquals(new double[] {90, 2, -3, 0, 0, 30, 12}, imu.state);
   }

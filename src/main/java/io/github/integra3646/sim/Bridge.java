@@ -7,7 +7,9 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.locks.LockSupport;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.DoubleConsumer;
@@ -15,6 +17,10 @@ import java.util.function.DoubleConsumer;
 /**
  * The bridge thread. It answers every STATE of the simulator with a COMMAND, so the simulator sets
  * the pace. Everything here happens on one daemon thread; the robot program never waits for it.
+ *
+ * <p>Ending it has two separate parts. {@link #cancel} only leaves a note, which the thread reads
+ * before every step. Waiting until it has ended is up to whoever needs that: {@link #close} for a
+ * limited time, and the thread of a following bridge for as long as it takes.
  */
 final class Bridge {
   /** After this long without a STATE the sensors report no motion. */
@@ -24,12 +30,12 @@ final class Bridge {
   static final int LOST_MS = 1000;
 
   /**
-   * More states per second than any simulator needs. The rest waits in the TCP buffers, so a
-   * simulator gone wild cannot keep HAL and Phoenix busy.
+   * More than any simulator needs. One that sends faster is disconnected: it would keep HAL and
+   * Phoenix busy, and what waits in the TCP buffers would look like a living simulator later.
    */
   private static final int MAX_STATES_PER_S = 1000;
 
-  /** This many may arrive at once, after a hiccup of the simulator. */
+  /** This many may arrive at once, after a hiccup of either side. */
   private static final int BURST = 50;
 
   /** All devices together have this long to answer before the bridge starts without them. */
@@ -59,8 +65,10 @@ final class Bridge {
   private final Consumer<String> log;
   private final Map<String, Long> reported = new HashMap<>();
   private final Thread thread;
-  private volatile boolean closed;
+  private final Cancel cancel = new Cancel();
+  private final CountDownLatch ended = new CountDownLatch(1);
   private volatile Connection connection;
+  private Bridge previous;
 
   Bridge(
       int port,
@@ -79,65 +87,102 @@ final class Bridge {
     thread.setDaemon(true);
   }
 
-  void start() {
+  /** Starts the thread. It touches nothing until {@code previous}, which may be null, has ended. */
+  void start(Bridge previous) {
+    this.previous = previous;
     thread.start();
   }
 
   private void run() {
-    report("waiting for the simulator on 127.0.0.1:" + port);
     try {
-      prepare();
-    } catch (RuntimeException | LinkageError e) {
-      report("a device could not be prepared: " + e);
-    }
-    while (!closed) {
-      int pause = RETRY_MS;
-      try (Connection link = new Connection(port)) {
-        connection = link;
-        if (closed) {
-          return; // close() may have come before it could see this connection
-        }
-        boolean[] matched = handshake(link);
-        try {
-          exchange(link, matched);
-        } catch (IOException e) {
-          if (!closed) {
-            report("connection lost (" + why(e) + "), trying to reconnect");
-          }
-        }
-      } catch (RefusedException e) {
-        report("the simulator refused the connection:\n  " + e.getMessage().replace("\n", "\n  "));
-        pause = REFUSED_RETRY_MS;
-      } catch (ProtocolException e) {
-        report("cannot talk to the program on port " + port + ": " + e.getMessage());
-        pause = REFUSED_RETRY_MS;
-      } catch (IOException e) {
-        // Nobody is listening yet. This is normal while the simulator is closed.
-      } catch (RuntimeException | LinkageError e) {
-        if (!closed) {
-          report("internal error, trying again: " + e);
-        }
-        pause = REFUSED_RETRY_MS;
-      }
+      waitForPrevious();
+      report("waiting for the simulator on 127.0.0.1:" + port);
       try {
-        Thread.sleep(pause);
-      } catch (InterruptedException e) {
-        return;
+        prepare();
+      } catch (CancellationException e) {
+        throw e;
+      } catch (RuntimeException | LinkageError e) {
+        report("a device could not be prepared: " + e);
+      }
+      while (true) {
+        cancel.check();
+        Thread.sleep(connect());
+      }
+    } catch (CancellationException | InterruptedException e) {
+      // Only cancel() interrupts this thread.
+    } finally {
+      ended.countDown();
+    }
+  }
+
+  /** Goes on waiting when cancelled: whoever follows this bridge relies on all before it. */
+  private void waitForPrevious() {
+    if (previous != null) {
+      if (!waitFor(previous.ended, CLOSE_MS)) {
+        log.accept("still waiting for the bridge of the robot before this one");
+        waitFor(previous.ended, Long.MAX_VALUE);
+      }
+      previous = null;
+    }
+  }
+
+  /** Waits even if the thread is interrupted, and leaves the interruption to the caller. */
+  private static boolean waitFor(CountDownLatch latch, long ms) {
+    boolean interrupted = false;
+    long start = System.nanoTime();
+    long limit = TimeUnit.MILLISECONDS.toNanos(ms);
+    try {
+      while (true) {
+        try {
+          return latch.await(limit - (System.nanoTime() - start), TimeUnit.NANOSECONDS);
+        } catch (InterruptedException e) {
+          interrupted = true;
+        }
+      }
+    } finally {
+      if (interrupted) {
+        Thread.currentThread().interrupt();
       }
     }
+  }
+
+  /** Talks to the simulator until the connection ends. Returns the pause before the next try. */
+  private int connect() {
+    try (Connection link = new Connection(port)) {
+      connection = link;
+      cancel.check(); // cancel() may have come before it could see this connection
+      boolean[] matched = handshake(link);
+      try {
+        exchange(link, matched);
+      } catch (IOException e) {
+        report("connection lost (" + why(e) + "), trying to reconnect");
+      }
+      return RETRY_MS;
+    } catch (RefusedException e) {
+      report("the simulator refused the connection:\n  " + e.getMessage().replace("\n", "\n  "));
+    } catch (ProtocolException e) {
+      report("cannot talk to the program on port " + port + ": " + e.getMessage());
+    } catch (IOException e) {
+      return RETRY_MS; // Nobody is listening yet. This is normal while the simulator is closed.
+    } catch (CancellationException e) {
+      throw e;
+    } catch (RuntimeException | LinkageError e) {
+      report("internal error, trying again: " + e);
+    }
+    return REFUSED_RETRY_MS;
   }
 
   private void prepare() {
     long deadline = System.nanoTime() + PREPARE_MS * 1_000_000L;
     List<Device> waiting = new ArrayList<>(devices);
-    while (!waiting.isEmpty() && !closed && System.nanoTime() < deadline) {
+    while (!waiting.isEmpty() && System.nanoTime() < deadline) {
       waiting.removeIf(
           device -> {
             double left = (deadline - System.nanoTime()) / 1e9;
-            return left > 0 && !closed && device.prepare(Math.min(left, PREPARE_TRY_S));
+            return left > 0 && device.prepare(Math.min(left, PREPARE_TRY_S), cancel);
           });
     }
-    if (!waiting.isEmpty() && !closed) {
+    if (!waiting.isEmpty()) {
       report("no answer from " + String.join(", ", waiting.stream().map(Device::name).toList())
           + "; their neutral mode or offset may be wrong");
     }
@@ -162,7 +207,7 @@ final class Bridge {
     for (int i = 0; i < matched.length; i++) {
       matched[i] = welcome.results()[i] == Protocol.MATCHED;
       if (matched[i]) {
-        devices.get(i).model(welcome.models()[i]);
+        devices.get(i).model(welcome.models()[i], cancel);
       }
     }
     return matched;
@@ -173,7 +218,8 @@ final class Bridge {
     ByteBuffer reply = Protocol.buffer(Protocol.commandBytes(devices));
     boolean moving = true;
     long last = System.nanoTime();
-    long nextTurn = last;
+    long spacing = 1_000_000_000L / MAX_STATES_PER_S;
+    long due = last - BURST * spacing; // of the next state, if they came at the highest rate
     try {
       while (true) {
         Connection.Message message;
@@ -195,47 +241,38 @@ final class Bridge {
         requireVersionAndType(message.header(), Protocol.STATE);
         ByteBuffer state = message.payload();
         Protocol.checkState(state, stateBytes);
-        nextTurn = waitForTurn(nextTurn);
-        if (closed) {
-          return;
-        }
         last = System.nanoTime();
+        due = Math.max(due, last - BURST * spacing) + spacing;
+        if (due > last) {
+          throw new IOException("it sent more than " + MAX_STATES_PER_S + " states per second");
+        }
         moving = true;
         int seq = state.getInt();
+        cancel.check();
         inputVoltage.accept(state.getDouble());
         for (int i = 0; i < matched.length; i++) {
           Device device = devices.get(i);
           int next = state.position() + device.kind().stateBytes;
           if (matched[i]) {
-            device.apply(state);
+            device.apply(state, cancel);
           }
           state.position(next);
         }
-        Protocol.command(reply, seq, enabled.getAsBoolean(), devices);
+        cancel.check();
+        Protocol.command(reply, seq, enabled.getAsBoolean(), devices, cancel);
         link.write(reply);
       }
     } finally {
-      if (moving && !closed) {
+      if (moving && !cancel.isSet()) {
         stop(matched);
       }
     }
   }
 
-  /** Spaces the states out, but lets up to {@link #BURST} through at once. */
-  private static long waitForTurn(long turn) {
-    long spacing = 1_000_000_000L / MAX_STATES_PER_S;
-    long now = System.nanoTime();
-    long mine = Math.max(turn, now - BURST * spacing);
-    if (mine > now) {
-      LockSupport.parkNanos(mine - now);
-    }
-    return mine + spacing;
-  }
-
   private void stop(boolean[] matched) {
     for (int i = 0; i < matched.length; i++) {
       if (matched[i]) {
-        devices.get(i).stop();
+        devices.get(i).stop(cancel);
       }
     }
   }
@@ -274,6 +311,7 @@ final class Bridge {
 
   /** Prints a message, but not the same one again and again while reconnecting. */
   private void report(String message) {
+    cancel.check();
     long now = System.nanoTime();
     reported.values().removeIf(time -> now - time > REPEAT_NS);
     if (reported.putIfAbsent(message, now) == null) {
@@ -285,9 +323,9 @@ final class Bridge {
     return e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
   }
 
-  /** Ends the connection. When this returns, no device is touched any more. */
-  void close() throws InterruptedException {
-    closed = true;
+  /** Tells the thread to end, without waiting. Any thread may call this, also the bridge's own. */
+  void cancel() {
+    cancel.set();
     thread.interrupt();
     Connection link = connection;
     if (link != null) {
@@ -297,6 +335,21 @@ final class Bridge {
         // Already gone.
       }
     }
-    thread.join(CLOSE_MS);
+  }
+
+  /**
+   * Cancels and waits until no device is touched any more. A call into native code that is stuck
+   * cannot be ended; then this returns after a while. Nothing follows that call.
+   */
+  void close() {
+    cancel();
+    if (Thread.currentThread() == thread) {
+      return; // called back by the bridge itself, which ends as soon as this returns
+    }
+    waitFor(ended, CLOSE_MS);
+  }
+
+  boolean ended() {
+    return ended.getCount() == 0;
   }
 }

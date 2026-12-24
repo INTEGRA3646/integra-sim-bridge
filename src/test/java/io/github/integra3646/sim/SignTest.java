@@ -36,6 +36,7 @@ import org.wpilib.system.RobotController;
 
 /** Units and signs of docs/PROTOCOL.md, checked against the real Phoenix 6 and WPILib simulation. */
 class SignTest {
+  private static final Cancel GO_ON = new Cancel();
   private static final CANBus BUS = new CANBus(CANPort.CAN_S0);
 
   @BeforeAll
@@ -63,13 +64,13 @@ class SignTest {
     for (double value : values) {
       state.putDouble(value);
     }
-    device.apply(state.flip());
+    device.apply(state.flip(), GO_ON);
     assertEquals(0, state.remaining());
   }
 
   private static ByteBuffer command(Device device) {
     ByteBuffer out = Protocol.buffer(device.kind().commandBytes);
-    device.command(out);
+    device.command(out, GO_ON);
     assertEquals(0, out.remaining());
     return out.flip();
   }
@@ -108,7 +109,7 @@ class SignTest {
     eventually(2, 0.01, value(motor.getPosition())); // 12 rotor rotations through 6:1
     eventually(5, 0.05, value(motor.getVelocity()));
     eventually(11.5, 0.05, value(motor.getSupplyVoltage()));
-    device.stop();
+    device.stop(GO_ON);
     eventually(0, 0.01, value(motor.getVelocity()));
     eventually(2, 0.01, value(motor.getPosition()));
   }
@@ -117,7 +118,7 @@ class SignTest {
   void voltageAndNeutralStateReachTheSimulator() throws Exception {
     TalonFX motor = motor(2, InvertedValue.CounterClockwise_Positive, 1);
     Device device = new PhoenixDevices.TalonFx("m", motor);
-    assertTrue(device.prepare(2));
+    assertTrue(device.prepare(2, GO_ON));
     apply(device, 0, 0, 12);
     drive(motor, new VoltageOut(3), device, 3, PhoenixDevices.TalonFx.DRIVEN);
     drive(motor, new CoastOut(), device, 0, PhoenixDevices.TalonFx.COAST);
@@ -140,9 +141,9 @@ class SignTest {
     double speed = 80; // rotations per second
     apply(device, 0, speed, 12);
     // Free speeds and stall currents of WPILib's DCMotor.
-    device.model(Protocol.KRAKEN_X60);
+    device.model(Protocol.KRAKEN_X60, GO_ON);
     drive(motor, new VoltageOut(-6), device, limited(speed, 5785, 476.1), 0.5);
-    device.model(Protocol.KRAKEN_X44);
+    device.model(Protocol.KRAKEN_X44, GO_ON);
     drive(motor, new VoltageOut(-6), device, limited(speed, 7368, 329.2), 0.5);
   }
 
@@ -190,7 +191,7 @@ class SignTest {
       devices.add(new PhoenixDevices.TalonFx("m" + id, motor));
     }
     long start = System.nanoTime();
-    assertTrue(devices.stream().allMatch(device -> device.prepare(2)));
+    assertTrue(devices.stream().allMatch(device -> device.prepare(2, GO_ON)));
     double seconds = (System.nanoTime() - start) / 1e9;
     assertTrue(seconds < 1.5, seconds + " s for eight motors");
   }
@@ -216,7 +217,7 @@ class SignTest {
     assertTrue(encoder.getConfigurator().apply(config).isOK());
     encoder.getSimState().Orientation = mounted;
     Device device = new PhoenixDevices.Cancoder("abs", encoder, 0.2);
-    assertTrue(device.prepare(2));
+    assertTrue(device.prepare(2, GO_ON));
     apply(device, 0, 0, 12);
     Thread.sleep(200); // before the first update it reads 0 too
     eventually(0, 0.002, value(encoder.getAbsolutePosition()));
@@ -238,7 +239,7 @@ class SignTest {
     eventually(-20, 0.05, value(gyro.getRoll()));
     eventually(30, 0.05, value(gyro.getAngularVelocityZWorld()));
     assertEquals(90, gyro.getRotation2d().getDegrees() % 360, 0.1);
-    device.stop();
+    device.stop(GO_ON);
     eventually(0, 0.01, value(gyro.getAngularVelocityZWorld()));
     eventually(450, 0.05, value(gyro.getYaw()));
   }
@@ -272,7 +273,7 @@ class SignTest {
       assertEquals(40, pdh.getCurrent(0));
       assertEquals(1.5, pdh.getCurrent(23));
       assertEquals(41.5, pdh.getTotalCurrent(), 1e-9, "WPILib adds the channels itself");
-      device.stop();
+      device.stop(GO_ON);
       assertEquals(0, pdh.getTotalCurrent());
     }
     SystemcoreSim.setVInVoltage(10.5);

@@ -41,8 +41,9 @@ final class PhoenixDevices {
     }
 
     @Override
-    public boolean prepare(double timeoutSeconds) {
+    public boolean prepare(double timeoutSeconds, Cancel cancel) {
       // A fixed rate brings the signal back after optimizeBusUtilization and keeps it alive.
+      cancel.check();
       return output.setUpdateFrequency(OUTPUT_HZ, timeoutSeconds).isOK();
     }
 
@@ -52,7 +53,8 @@ final class PhoenixDevices {
      * brake.
      */
     @Override
-    public void model(byte model) {
+    public void model(byte model, Cancel cancel) {
+      cancel.check();
       switch (model) {
         case Protocol.KRAKEN_X60 -> sim.setMotorType(TalonFXSimState.MotorType.KrakenX60);
         case Protocol.KRAKEN_X44 -> sim.setMotorType(TalonFXSimState.MotorType.KrakenX44);
@@ -63,21 +65,26 @@ final class PhoenixDevices {
     }
 
     @Override
-    public void apply(ByteBuffer state) {
+    public void apply(ByteBuffer state, Cancel cancel) {
+      cancel.check();
       sim.setRawRotorPosition(state.getDouble());
+      cancel.check();
       sim.setRotorVelocity(state.getDouble());
+      cancel.check();
       sim.setSupplyVoltage(state.getDouble());
     }
 
     @Override
-    public void command(ByteBuffer out) {
+    public void command(ByteBuffer out, Cancel cancel) {
+      cancel.check();
       double volts = sim.getMotorVoltage();
       out.putDouble(volts);
       // The signal is a few milliseconds old, the voltage is not.
-      out.put(volts != 0 ? DRIVEN : neutral());
+      out.put(volts != 0 ? DRIVEN : neutral(cancel));
     }
 
-    private byte neutral() {
+    private byte neutral(Cancel cancel) {
+      cancel.check();
       output.refresh(false);
       if (!output.getStatus().isOK()) {
         return UNKNOWN;
@@ -90,7 +97,8 @@ final class PhoenixDevices {
     }
 
     @Override
-    public void stop() {
+    public void stop(Cancel cancel) {
+      cancel.check();
       sim.setRotorVelocity(0);
     }
   }
@@ -112,10 +120,11 @@ final class PhoenixDevices {
      * offset after its own direction. If mounting and direction disagree, the signs do too.
      */
     @Override
-    public boolean prepare(double timeoutSeconds) {
+    public boolean prepare(double timeoutSeconds, Cancel cancel) {
       if (magnetOffset == null) {
         return true;
       }
+      cancel.check();
       MagnetSensorConfigs config = new MagnetSensorConfigs();
       boolean ok = encoder.getConfigurator().refresh(config, timeoutSeconds).isOK();
       boolean mirrored = sim.Orientation == ChassisReference.Clockwise_Positive;
@@ -130,14 +139,18 @@ final class PhoenixDevices {
     }
 
     @Override
-    public void apply(ByteBuffer state) {
+    public void apply(ByteBuffer state, Cancel cancel) {
+      cancel.check();
       sim.setRawPosition(state.getDouble());
+      cancel.check();
       sim.setVelocity(state.getDouble());
+      cancel.check();
       sim.setSupplyVoltage(state.getDouble());
     }
 
     @Override
-    public void stop() {
+    public void stop(Cancel cancel) {
+      cancel.check();
       sim.setVelocity(0);
     }
   }
@@ -153,23 +166,30 @@ final class PhoenixDevices {
     }
 
     @Override
-    public void apply(ByteBuffer state) {
+    public void apply(ByteBuffer state, Cancel cancel) {
+      cancel.check();
       sim.setRawYaw(state.getDouble());
+      cancel.check();
       sim.setPitch(state.getDouble());
+      cancel.check();
       sim.setRoll(state.getDouble());
-      rates(state.getDouble(), state.getDouble(), state.getDouble());
+      rates(state.getDouble(), state.getDouble(), state.getDouble(), cancel);
+      cancel.check();
       sim.setSupplyVoltage(state.getDouble());
     }
 
-    private void rates(double x, double y, double z) {
+    private void rates(double x, double y, double z, Cancel cancel) {
+      cancel.check();
       sim.setAngularVelocityXProj(x);
+      cancel.check();
       sim.setAngularVelocityYProj(y);
+      cancel.check();
       sim.setAngularVelocityZProj(z);
     }
 
     @Override
-    public void stop() {
-      rates(0, 0, 0);
+    public void stop(Cancel cancel) {
+      rates(0, 0, 0, cancel);
     }
   }
 }
