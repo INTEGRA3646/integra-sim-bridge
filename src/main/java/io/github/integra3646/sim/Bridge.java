@@ -219,11 +219,9 @@ final class Bridge {
   /** Prints a message, but not the same one again and again while reconnecting. */
   private void report(String message) {
     long now = System.nanoTime();
-    Long before = reported.put(message, now);
-    if (before == null || now - before > REPEAT_NS) {
+    reported.values().removeIf(time -> now - time > REPEAT_NS);
+    if (reported.putIfAbsent(message, now) == null) {
       log.accept(message);
-    } else {
-      reported.put(message, before);
     }
   }
 
