@@ -21,6 +21,8 @@ bridge                                    simulator
 - The simulator sets the pace. The bridge answers every STATE with one COMMAND at once.
 - The simulator does not have to wait for the answer before the next step. It should stop sending
   while more than a few STATEs are unanswered, so that nothing piles up.
+- The bridge handles at most 1000 STATEs per second. After a pause up to 50 may come at once.
+- The simulator has to read the COMMANDs. If one cannot be sent for 100 ms, the bridge hangs up.
 - **No COMMAND for 100 ms:** the simulator sets all motors to 0 V.
 - **No STATE for 100 ms:** the bridge sets all velocities, gyro rates and channel currents to 0 and
   keeps the positions. After 1000 ms it closes the connection.
@@ -54,7 +56,16 @@ always be explained.
 | u16 | number of devices, at most 128 |
 | per device | u8 kind, u8 CAN ID, str name |
 
-The name is the `id` in `robot.sim.json`. Kinds: 1 TalonFX, 2 CANcoder, 3 Pigeon 2, 4 PDH.
+Kinds: 1 TalonFX, 2 CANcoder, 3 Pigeon 2, 4 PDH. The names are fixed. `fl`, `fr`, `bl` and `br` are the
+swerve modules front left, front right, back left and back right:
+
+| Name | Kind | Device |
+|---|---|---|
+| `fl_drive`, `fr_drive`, `bl_drive`, `br_drive` | TalonFX | drive motors |
+| `fl_steer`, `fr_steer`, `bl_steer`, `br_steer` | TalonFX | steering motors |
+| `fl_abs`, `fr_abs`, `bl_abs`, `br_abs` | CANcoder | absolute angle of the modules |
+| `imu` | Pigeon 2 | gyro |
+| `pdh` | PDH | power distribution hub |
 
 ### 2 WELCOME, simulator to bridge
 
@@ -108,8 +119,17 @@ Unmatched devices keep their block; the bridge ignores its content. NaN, infinit
 | u8 | bit 0: robot program enabled |
 | per TalonFX in HELLO, in that order | f64 motor voltage, u8 output state |
 
-Output state: 0 driven, 1 brake, 2 coast, 255 unknown. At 0 V, brake shorts the motor and coast
-leaves it open. They need different physics.
+Output state and what the simulator has to do with it:
+
+| State | Meaning | Physics |
+|---|---|---|
+| 0 | driven | apply the motor voltage |
+| 1 | brake | winding shorted: stator current -back-EMF / resistance, supply current 0 |
+| 2 | coast | winding open: stator current 0 and supply current 0 |
+| 255 | unknown | like brake, the motor voltage is 0 |
+
+Coast is not a voltage. Driving the motor with its own back-EMF is not the same: the battery voltage
+limits it, and it would carry current.
 
 ## Units and signs
 
@@ -122,7 +142,7 @@ and WPILib simulation.
 | Rotor position | rotations, continuous, not wrapped | rotor, before the gearbox | same as motor voltage |
 | Rotor velocity | rotations per second (not rad/s) | rotor | same as motor voltage |
 | TalonFX, CANcoder and Pigeon supply voltage | V at the device; Phoenix raises less than 4 V to 4 V | - | - |
-| CANcoder position | rotations of the magnet, 0 when the wheel points forward | mechanism | counter-clockwise seen from above |
+| CANcoder position | rotations of the module without any magnet offset, 0 when the wheel points forward | mechanism | counter-clockwise seen from above |
 | CANcoder velocity | rotations per second | mechanism | same as position |
 | Yaw | degrees, continuous, not wrapped | robot | counter-clockwise seen from above |
 | Pitch | degrees, -90 to 90 | robot | nose down (right-handed about +Y, left) |
@@ -144,6 +164,11 @@ motor is mounted and is independent of the `Inverted` setting in the code:
 | turns counter-clockwise for forward | `CounterClockwise_Positive` | `CounterClockwise_Positive` | forward |
 | turns clockwise for forward | `Clockwise_Positive` | `Clockwise_Positive` | forward |
 | turns clockwise for forward | `CounterClockwise_Positive` (mistake) | `Clockwise_Positive` | backward, as on the real robot |
+
+**Encoders.** `cancoder(name, encoder, orientation, magnetOffset)` works the same way. With the
+`MagnetOffset` of the code the encoder reads 0 for a wheel that points forward, however it is mounted
+and whatever its `SensorDirection` is. If mounting and direction disagree, it counts backward, as on the
+real robot.
 
 **Jumps.** Phoenix adds up changes of position, so `setPosition` and `setYaw` in robot code keep
 working. A yaw change of more than half a turn between two messages is taken the short way round.
