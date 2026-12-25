@@ -62,6 +62,8 @@ final class FakeDevice implements Device {
   public void command(ByteBuffer out, Cancel cancel) {
     if (kind == DeviceKind.TALON_FX) {
       out.putDouble(volts).put((byte) 1);
+    } else if (kind == DeviceKind.SERVO) {
+      out.putDouble(1500);
     }
   }
 

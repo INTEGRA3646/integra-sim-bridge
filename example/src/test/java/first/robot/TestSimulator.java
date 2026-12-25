@@ -23,7 +23,7 @@ import java.util.concurrent.locks.LockSupport;
 final class TestSimulator implements Closeable {
   private static final double STEP_S = 0.002;
   private static final double BATTERY_V = 12.0;
-  private static final int[] STATE_DOUBLES = {0, 3, 3, 7, 26};
+  private static final int[] STATE_DOUBLES = {0, 3, 3, 7, 26, 0};
 
   private record Device(int kind, String name) {}
 
@@ -33,6 +33,8 @@ final class TestSimulator implements Closeable {
   // Per module: rotor position and speed of drive and steering, in rotations.
   private final double[][] drive = new double[4][2];
   private final double[][] steer = new double[4][2];
+  private final double[] flywheel = new double[2];
+  private volatile double pulse;
   private volatile Socket socket;
   private volatile double x;
   private volatile double y;
@@ -53,6 +55,16 @@ final class TestSimulator implements Closeable {
 
   double y() {
     return y;
+  }
+
+  /** Rotations of the flywheel's motor per second. */
+  double flywheelSpeed() {
+    return flywheel[1];
+  }
+
+  /** What the servo of the flap gets, in microseconds. */
+  double pulse() {
+    return pulse;
   }
 
   boolean enabled() {
@@ -93,6 +105,9 @@ final class TestSimulator implements Closeable {
     text(hello);
     text(hello);
     text(hello);
+    if (hello.getInt() == 0) {
+      throw new IOException("the program does not show its number");
+    }
     int count = hello.getShort();
     devices.clear();
     for (int i = 0; i < count; i++) {
@@ -138,6 +153,7 @@ final class TestSimulator implements Closeable {
           values[2] = BATTERY_V;
         }
         case 3 -> values[6] = BATTERY_V;
+        case 5 -> {}
         default -> {
           values[0] = BATTERY_V;
           values[2] = 7.5; // channel 0
@@ -163,6 +179,8 @@ final class TestSimulator implements Closeable {
         // About 100 rotations per second at 12 V, reached within 50 ms.
         rotor[1] += (volts / 12 * 100 - rotor[1]) * STEP_S / 0.05;
         rotor[0] += rotor[1] * STEP_S;
+      } else if (device.kind == 5) {
+        pulse = command.getDouble();
       }
     }
     double vx = 0;
@@ -178,6 +196,9 @@ final class TestSimulator implements Closeable {
   }
 
   private double[] rotor(String name) {
+    if (name.equals("flywheel")) {
+      return flywheel;
+    }
     return (name.endsWith("_drive") ? drive : steer)[module(name)];
   }
 
@@ -187,7 +208,7 @@ final class TestSimulator implements Closeable {
 
   private static ByteBuffer message(int type) {
     return ByteBuffer.allocate(4096).order(ByteOrder.LITTLE_ENDIAN)
-        .put("ISIM".getBytes(StandardCharsets.US_ASCII)).putShort((short) 1).put((byte) type)
+        .put("ISIM".getBytes(StandardCharsets.US_ASCII)).putShort((short) 2).put((byte) type)
         .put((byte) 0).putInt(0);
   }
 

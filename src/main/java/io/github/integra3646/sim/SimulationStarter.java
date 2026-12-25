@@ -16,6 +16,8 @@ import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.wpilib.driverstation.RobotState;
+import org.wpilib.hardware.bus.CANPort;
+import org.wpilib.hardware.discrete.PWM;
 import org.wpilib.hardware.hal.HAL;
 import org.wpilib.hardware.power.PowerDistribution;
 import org.wpilib.simulation.SystemcoreSim;
@@ -136,7 +138,10 @@ final class SimulationStarter implements SimDevices {
   static Bridge.Versions versions() {
     String bridge = IntegraSim.class.getPackage().getImplementationVersion();
     return new Bridge.Versions(
-        wpilibVersion(), phoenixVersion(), bridge == null ? "development" : bridge);
+        wpilibVersion(),
+        phoenixVersion(),
+        bridge == null ? "development" : bridge,
+        ProgramId.get());
   }
 
   /** Read by reflection: javac would copy the constant of the WPILib this library was built with. */
@@ -235,6 +240,16 @@ final class SimulationStarter implements SimDevices {
   @Override
   public SimDevices pigeon2(String name, CorePigeon2 gyro) {
     return add(name, () -> new PhoenixDevices.Pigeon2(name, gyro));
+  }
+
+  @Override
+  public SimDevices servo(String name, PWM output) {
+    return add(name, () -> ServoDevice.pwm(name, output));
+  }
+
+  @Override
+  public SimDevices servoHub(String name, CANPort bus, int canId, int channel) {
+    return add(name, () -> ServoDevice.hub(name, bus, canId, channel));
   }
 
   @Override

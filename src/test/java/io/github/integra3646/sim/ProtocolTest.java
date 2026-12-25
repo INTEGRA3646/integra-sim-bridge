@@ -15,22 +15,23 @@ import org.junit.jupiter.api.Test;
 /** The byte strings here are the examples in docs/PROTOCOL.md. The Python side tests them too. */
 class ProtocolTest {
   static final String HELLO =
-      "4953494d 0100 01 00 24000000 0300 312e30 0300 322e30 0300 332e30 0200"
-          + " 01 05 0800 666c5f6472697665 03 0a 0300 696d75";
+      "4953494d 0200 01 00 30000000 0300 312e30 0300 322e30 0300 332e30 2a000000 0300"
+          + " 01 05 0800 666c5f6472697665 03 0a 0300 696d75 05 03 0400 666c6170";
   static final String WELCOME =
-      "4953494d 0100 02 00 13000000 0300 73696d 0200 00 02 01 00 0100 04 0300 706468";
-  static final String REFUSE = "4953494d 0100 03 00 04000000 0200 6e6f";
+      "4953494d 0200 02 00 15000000 0300 73696d 0300 00 02 01 00 00 00 0100 04 0300 706468";
+  static final String REFUSE = "4953494d 0200 03 00 04000000 0200 6e6f";
   static final String COMMAND =
-      "4953494d 0100 05 00 0e000000 07000000 01 00000000000018c0 01";
+      "4953494d 0200 05 00 16000000 07000000 01 00000000000018c0 01 0000000000709740";
   static final String STATE =
-      "4953494d 0100 04 00 5c000000 07000000 0000000000002840"
+      "4953494d 0200 04 00 5c000000 07000000 0000000000002840"
           + " 000000000000f83f 00000000000000c0 0000000000002740"
           + " 0000000000805640 0000000000000040 00000000000008c0"
           + " 0000000000000000 0000000000000000 0000000000003e40 0000000000002840";
 
   private final FakeDevice drive = new FakeDevice(DeviceKind.TALON_FX, "fl_drive", 5);
   private final FakeDevice imu = new FakeDevice(DeviceKind.PIGEON2, "imu", 10);
-  private final List<FakeDevice> devices = List.of(drive, imu);
+  private final FakeDevice flap = new FakeDevice(DeviceKind.SERVO, "flap", 3);
+  private final List<FakeDevice> devices = List.of(drive, imu, flap);
 
   static byte[] hex(String text) {
     return HexFormat.of().parseHex(text.replace(" ", ""));
@@ -54,7 +55,7 @@ class ProtocolTest {
 
   @Test
   void writesTheDocumentedHello() {
-    assertArrayEquals(hex(HELLO), bytes(Protocol.hello("1.0", "2.0", "3.0", devices)));
+    assertArrayEquals(hex(HELLO), bytes(Protocol.hello("1.0", "2.0", "3.0", 42, devices)));
   }
 
   @Test
@@ -67,10 +68,10 @@ class ProtocolTest {
 
   @Test
   void readsTheDocumentedWelcome() throws Exception {
-    Protocol.Welcome welcome = Protocol.welcome(payload(WELCOME), 2);
+    Protocol.Welcome welcome = Protocol.welcome(payload(WELCOME), 3);
     assertEquals("sim", welcome.simulator());
-    assertArrayEquals(new byte[] {Protocol.MATCHED, Protocol.UNKNOWN_NAME}, welcome.results());
-    assertArrayEquals(new byte[] {Protocol.KRAKEN_X44, 0}, welcome.models());
+    assertArrayEquals(new byte[] {Protocol.MATCHED, Protocol.UNKNOWN_NAME, Protocol.MATCHED}, welcome.results());
+    assertArrayEquals(new byte[] {Protocol.KRAKEN_X44, 0, 0}, welcome.models());
     assertEquals(List.of(new Protocol.Missing(DeviceKind.PDH.id, "pdh")), welcome.missing());
   }
 
@@ -129,9 +130,9 @@ class ProtocolTest {
     byte[] welcome = hex(WELCOME);
     for (int length = 0; length < welcome.length - Protocol.HEADER_BYTES; length++) {
       ByteBuffer cut = payload(WELCOME).limit(length);
-      assertThrows(ProtocolException.class, () -> Protocol.welcome(cut, 2), "length " + length);
+      assertThrows(ProtocolException.class, () -> Protocol.welcome(cut, 3), "length " + length);
     }
-    assertThrows(ProtocolException.class, () -> Protocol.welcome(payload(WELCOME), 3));
+    assertThrows(ProtocolException.class, () -> Protocol.welcome(payload(WELCOME), 2));
   }
 
   @Test

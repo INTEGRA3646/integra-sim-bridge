@@ -4,7 +4,7 @@ import com.ctre.phoenix6.CANBus;
 import com.ctre.phoenix6.hardware.Pigeon2;
 import com.ctre.phoenix6.signals.InvertedValue;
 import com.ctre.phoenix6.sim.ChassisReference;
-import io.github.integra3646.sim.IntegraSim;
+import io.github.integra3646.sim.SimDevices;
 import java.util.Arrays;
 import org.wpilib.hardware.bus.CANPort;
 import org.wpilib.hardware.power.PowerDistribution;
@@ -46,25 +46,24 @@ public final class Drivetrain {
   public Drivetrain() {
     gyro.getYaw().setUpdateFrequency(250);
     odometry = new SwerveDriveOdometry(kinematics, gyro.getRotation2d(), positions());
+  }
 
-    // The only simulator code in this project. It does nothing on the real robot, and it ends by
-    // itself when the robot program ends.
-    IntegraSim.start(
-        sim ->
-            sim.talonFX("fl_drive", fl.drive)
-                .talonFX("fr_drive", fr.drive, ChassisReference.Clockwise_Positive)
-                .talonFX("bl_drive", bl.drive)
-                .talonFX("br_drive", br.drive, ChassisReference.Clockwise_Positive)
-                .talonFX("fl_steer", fl.steer)
-                .talonFX("fr_steer", fr.steer)
-                .talonFX("bl_steer", bl.steer)
-                .talonFX("br_steer", br.steer)
-                .cancoder("fl_abs", fl.encoder)
-                .cancoder("fr_abs", fr.encoder)
-                .cancoder("bl_abs", bl.encoder)
-                .cancoder("br_abs", br.encoder)
-                .pigeon2("imu", gyro)
-                .pdh("pdh", pdh));
+  /** Tells the simulator which device is which, see {@link Robot}. */
+  void connect(SimDevices sim) {
+    sim.talonFX("fl_drive", fl.drive)
+        .talonFX("fr_drive", fr.drive, ChassisReference.Clockwise_Positive)
+        .talonFX("bl_drive", bl.drive)
+        .talonFX("br_drive", br.drive, ChassisReference.Clockwise_Positive)
+        .talonFX("fl_steer", fl.steer)
+        .talonFX("fr_steer", fr.steer)
+        .talonFX("bl_steer", bl.steer)
+        .talonFX("br_steer", br.steer)
+        .cancoder("fl_abs", fl.encoder)
+        .cancoder("fr_abs", fr.encoder)
+        .cancoder("bl_abs", bl.encoder)
+        .cancoder("br_abs", br.encoder)
+        .pigeon2("imu", gyro)
+        .pdh("pdh", pdh);
   }
 
   private SwerveModule module(int driveId, int encoderId, InvertedValue driveInverted) {

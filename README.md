@@ -2,7 +2,7 @@
 
 FRC 3646 Integra'nın simülatörünü gerçek WPILib robot koduna bağlayan Java kütüphanesi. Robot kodunuz bilgisayarda çalışırken motor voltajlarını simülatöre, simülatörün hesapladığı konum, hız, açı, akım ve voltajları da robot koduna taşır.
 
-Desteklenen cihazlar: TalonFX, CANcoder, Pigeon 2, REV PDH ve Systemcore giriş voltajı.
+Desteklenen cihazlar: TalonFX, CANcoder, Pigeon 2, REV PDH, PWM çıkışındaki veya REV Servo Hub'daki servo ve Systemcore giriş voltajı.
 
 > **Beta.** WPILib ve Phoenix 6'nın 2027 beta sürümleriyle çalışır. Simülatör programının kendisi bu repoda değildir.
 
@@ -29,7 +29,7 @@ Desteklenen cihazlar: TalonFX, CANcoder, Pigeon 2, REV PDH ve Systemcore giriş 
 
 4. Simülatörü açın ve `./gradlew run` ile robot kodunu başlatın. Sıra önemli değildir.
 
-- Adlar sabittir ve aynen yazılmalıdır (`fl` ön sol, `fr` ön sağ, `bl` arka sol, `br` arka sağ):
+- Sürüş takımının adları sabittir ve aynen yazılmalıdır (`fl` ön sol, `fr` ön sağ, `bl` arka sol, `br` arka sağ):
 
   | Ad | Cihaz |
   |---|---|
@@ -40,12 +40,23 @@ Desteklenen cihazlar: TalonFX, CANcoder, Pigeon 2, REV PDH ve Systemcore giriş 
   | `pdh` | REV PDH |
 
   Eşleşmeyen cihazlar bağlanınca iki tarafta da listelenir.
+- Mekanizma motorları ve servoların adı, simülatördeki robot dosyasında ne yazıyorsa odur:
+
+  ```java
+  sim.talonFX("flywheel", flywheelMotor)
+     .servo("flap", new PWM(0))                       // Systemcore'un PWM çıkışı
+     .servoHub("hatch", CANPort.CAN_S0, 3, 2);        // REV Servo Hub: hat, CAN ID, kanal
+  ```
+
+  Listede olmayan mekanizma motoru simülatörde boşta kalır.
+- `servoHub` satırından önce `ServoHub` nesnesini oluşturun ve kanalda `setPowered(true)`, `setEnabled(true)` çağırın. REVLib 2027.0.0-beta-1 ile denendi. Bu sürümde simülasyonda `ServoHubSim` hata verir ve `ServoChannel.getPulseWidth()` yanlış değer döndürür; köprü bu yüzden ikisini de kullanmaz.
+- Aynı anda tek robot programı çalıştırın. Köprü, iki program açıksa simülatörün bunu fark etmesi için programa bir numara verir.
 - `ChassisReference`, motorun robota **nasıl takıldığını** söyler; koddaki `Inverted` ayarından ayrıdır. Ters takılı motor için `Clockwise_Positive` yazın. Ayrıntı: [birimler ve yönler](docs/PROTOCOL.md#units-and-signs).
 - CANcoder'da `MagnetOffset` ayarlıysa aynı değeri `cancoder(ad, encoder, yön, offset)` ile verin. CANcoder ayarını `start` satırından önce yapın.
 - CAN ID'leri bütün hatlar genelinde farklı olmalıdır; Phoenix simülasyonu hatları ayırmaz.
 - Bağlantı noktası 3646'dır. Değiştirmek için `INTEGRA_SIM_PORT` ortam değişkenini kullanın.
 
-Çalışan bir örnek: [`example/`](example) (WPILib ve Phoenix 6 ile swerve, bir teleop ve 2 m giden bir otonom).
+Çalışan bir örnek: [`example/`](example) (WPILib ve Phoenix 6 ile swerve, bir volan, bir servo, bir teleop ve 2 m giden bir otonom).
 
 ## Gerçek robotta
 
@@ -68,6 +79,7 @@ Desteklenen cihazlar: TalonFX, CANcoder, Pigeon 2, REV PDH ve Systemcore giriş 
 
 | integra-sim-bridge | Protokol | WPILib | Phoenix 6 | Java |
 |---|---|---|---|---|
+| 0.2.0 | 2 | 2027.1-1.0-beta | 27.0.0-beta-1 | 25 |
 | 0.1.0 | 1 | 2027.1-1.0-beta | 27.0.0-beta-1 | 25 |
 
 ## Geliştirme

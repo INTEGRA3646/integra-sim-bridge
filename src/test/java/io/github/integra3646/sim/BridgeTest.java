@@ -58,7 +58,7 @@ class BridgeTest {
   }
 
   private void startBridge() {
-    bridge = new Bridge(server.getLocalPort(), new Bridge.Versions("w", "p", "b"), devices,
+    bridge = new Bridge(server.getLocalPort(), new Bridge.Versions("w", "p", "b", 7), devices,
         () -> true, v -> inputVoltage = v, log::add);
     bridge.start(null);
   }
@@ -213,7 +213,7 @@ class BridgeTest {
         IntStream.range(0, Protocol.MAX_DEVICES)
             .mapToObj(i -> new FakeDevice(DeviceKind.TALON_FX, "motor" + i, i))
             .toList();
-    bridge = new Bridge(server.getLocalPort(), new Bridge.Versions("w", "p", "b"), motors,
+    bridge = new Bridge(server.getLocalPort(), new Bridge.Versions("w", "p", "b", 7), motors,
         () -> true, v -> inputVoltage = v, log::add);
     bridge.start(null);
     try (Socket deaf = server.accept()) {
@@ -302,7 +302,7 @@ class BridgeTest {
   @Test
   void closingFromACallbackTouchesNoDeviceAnyMore() throws Exception {
     CountDownLatch returned = new CountDownLatch(1);
-    bridge = new Bridge(server.getLocalPort(), new Bridge.Versions("w", "p", "b"), devices,
+    bridge = new Bridge(server.getLocalPort(), new Bridge.Versions("w", "p", "b", 7), devices,
         () -> true, v -> {
           bridge.close();
           returned.countDown();
@@ -346,11 +346,11 @@ class BridgeTest {
       await(() -> motor.applied.get() == 1);
       first.close(); // gives up waiting after a while
       assertFalse(first.ended());
-      Bridge second = new Bridge(server.getLocalPort(), new Bridge.Versions("w", "p", "b"),
+      Bridge second = new Bridge(server.getLocalPort(), new Bridge.Versions("w", "p", "b", 7),
           List.of(), () -> true, v -> {}, log::add);
       second.start(first);
       second.cancel(); // replaced before it could begin
-      bridge = new Bridge(server.getLocalPort(), new Bridge.Versions("w", "p", "b"), List.of(),
+      bridge = new Bridge(server.getLocalPort(), new Bridge.Versions("w", "p", "b", 7), List.of(),
           () -> true, v -> {}, log::add);
       bridge.start(second);
       server.setSoTimeout(400);
