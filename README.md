@@ -215,7 +215,7 @@ Köprü terminale yazar. Her mesaj `integra-sim-bridge:` ile başlar; aynı mesa
 | `start was called again, the new device list replaces the old one` | `IntegraSim.start` iki kez çağrıldı; yalnızca son liste geçerlidir. |
 | `not started: ...` | Köprü başlayamadı, robot kodu onsuz devam ediyor. Nedeni satırın sonundadır. |
 
-Bağlantı kurulduğunda cihaz satırlarının başında türü yazar: `talonFX`, `cancoder`, `pigeon2`, `pdh` veya `servo`.
+Bağlantı kurulduğunda yalnızca uyuşmayan veya eksik cihazlar listelenir. Satırın başında türü yazar: `talonFX`, `cancoder`, `pigeon2`, `pdh` veya `servo`.
 
 ## Bağlanmıyorsa
 
@@ -227,7 +227,7 @@ Bağlantı kurulduğunda cihaz satırlarının başında türü yazar: `talonFX`
 | Yalnızca `waiting for the simulator` yazıyor | Simülatör açık mı? İki tarafta da port aynı mı? İkinci bir simülatör penceresi portu almış olabilir. |
 | `the simulator refused the connection` | Alt satırı okuyun. Sürüm yazıyorsa [Gerekenler](#gerekenler) tablosuna göre düzeltin. |
 | Bağlandı, ama robot etkinleşmiyor | `addWebsocketsServer()` açık, `addDriverstation()` kapalı mı? Başka bir robot programı açık kalmış mı? OpMode seçildi mi? |
-| Bağlandı, etkin, ama bir motor dönmüyor | Adı `connected to` satırının altında geçiyor mu? |
+| Bağlandı, etkin, ama bir motor dönmüyor | Adı `connected to` satırının altında uyuşmayan veya eksik cihaz olarak geçiyor mu? Oradaysa motor simülatöre bağlanmamıştır; eşleşen cihazlar orada yazmaz. |
 | Robot ters yöne gidiyor | `Inverted` ile `ChassisReference` ayarlarını [tabloyla](docs/PROTOCOL.md#units-and-signs) karşılaştırın. |
 | Swerve modülü yanlış açıda duruyor | `MagnetOffset` değerini `cancoder` satırına da yazdınız mı? |
 
