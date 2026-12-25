@@ -48,7 +48,8 @@ final class Bridge {
   private static final int REFUSED_RETRY_MS = 2000;
   private static final long REPEAT_NS = 30_000_000_000L;
 
-  record Versions(String wpilib, String phoenix, String bridge) {}
+  /** {@code program} is what {@link ProgramId} shows, 0 without it. */
+  record Versions(String wpilib, String phoenix, String bridge, int program) {}
 
   /** The simulator explained why it does not accept this robot program. */
   private static final class RefusedException extends IOException {
@@ -190,7 +191,12 @@ final class Bridge {
 
   private boolean[] handshake(Connection link) throws IOException {
     link.write(
-        Protocol.hello(versions.wpilib(), versions.phoenix(), versions.bridge(), devices));
+        Protocol.hello(
+            versions.wpilib(),
+            versions.phoenix(),
+            versions.bridge(),
+            versions.program(),
+            devices));
     Connection.Message answer;
     try {
       answer = link.read(HANDSHAKE_MS);

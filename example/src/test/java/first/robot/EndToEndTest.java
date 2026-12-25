@@ -114,6 +114,21 @@ class EndToEndTest {
 
   @Test
   @Order(3)
+  void triggerSpinsTheFlywheelAndOpensTheFlap() throws Exception {
+    DriverStationSim.setJoystickAxis(0, Gamepad.Axis.RIGHT_TRIGGER.value, 1);
+    set(RobotMode.TELEOPERATED, "Drive", true, 0);
+    waitFor(
+        () -> simulator.flywheelSpeed() > 57 && simulator.pulse() == Launcher.OPEN_US,
+        () -> simulator.flywheelSpeed() + " rotations per second, " + simulator.pulse() + " us");
+    DriverStationSim.setJoystickAxis(0, Gamepad.Axis.RIGHT_TRIGGER.value, 0);
+    set(RobotMode.TELEOPERATED, "Drive", true, 0);
+    waitFor(() -> simulator.pulse() == 0, () -> "the flap still gets pulses");
+    set(RobotMode.TELEOPERATED, "Drive", false, 0);
+    waitFor(() -> Math.abs(simulator.flywheelSpeed()) < 1, () -> "the flywheel keeps turning");
+  }
+
+  @Test
+  @Order(4)
   void survivesAFrozenSimulator() throws Exception {
     int before = simulator.connections();
     simulator.pause(true);

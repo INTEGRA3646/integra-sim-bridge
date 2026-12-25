@@ -1,7 +1,7 @@
 {
     "fileName": "IntegraSimBridge.json",
     "name": "IntegraSimBridge",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "wpilibVersion": "2027.1-1",
     "uuid": "1319a80b-16ca-4cab-9e07-17efc8a4b7dc",
     "mavenUrls": [
@@ -20,7 +20,7 @@
         {
             "groupId": "io.github.integra3646",
             "artifactId": "integra-sim-bridge",
-            "version": "0.1.0"
+            "version": "0.2.0"
         }
     ],
     "jniDependencies": [],

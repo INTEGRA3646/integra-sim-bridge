@@ -12,7 +12,7 @@ final class Protocol {
   /** The bytes "ISIM". */
   static final int MAGIC = 0x4D495349;
 
-  static final int VERSION = 1;
+  static final int VERSION = 2;
   static final int HEADER_BYTES = 12;
 
   static final byte HELLO = 1;
@@ -55,11 +55,16 @@ final class Protocol {
   // -- writing ---------------------------------------------------------------------------------
 
   static ByteBuffer hello(
-      String wpilib, String phoenix, String bridge, List<? extends Device> devices) {
+      String wpilib,
+      String phoenix,
+      String bridge,
+      int program,
+      List<? extends Device> devices) {
     ByteBuffer out = begin(HELLO, MAX_PAYLOAD_BYTES);
     putString(out, wpilib, MAX_NAME_BYTES);
     putString(out, phoenix, MAX_NAME_BYTES);
     putString(out, bridge, MAX_NAME_BYTES);
+    out.putInt(program);
     out.putShort((short) devices.size());
     for (Device device : devices) {
       out.put(device.kind().id).put((byte) device.canId());

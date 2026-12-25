@@ -5,7 +5,9 @@ enum DeviceKind {
   TALON_FX(1, "talonFX", 3 * Double.BYTES, Double.BYTES + 1),
   CANCODER(2, "cancoder", 3 * Double.BYTES, 0),
   PIGEON2(3, "pigeon2", 7 * Double.BYTES, 0),
-  PDH(4, "pdh", (2 + DeviceKind.PDH_CHANNELS) * Double.BYTES, 0);
+  PDH(4, "pdh", (2 + DeviceKind.PDH_CHANNELS) * Double.BYTES, 0),
+  /** Tells nobody where it is, so the simulator has nothing to send. */
+  SERVO(5, "servo", 0, Double.BYTES);
 
   static final int PDH_CHANNELS = 24;
 
