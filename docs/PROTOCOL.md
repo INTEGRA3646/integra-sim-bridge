@@ -140,7 +140,7 @@ Unmatched devices keep their block; the bridge ignores its content. NaN, infinit
 |---|---|
 | u32 | sequence number of the STATE this answers |
 | u8 | bit 0: robot program enabled |
-| per TalonFX and servo in HELLO, in that order | TalonFX: f64 motor voltage, u8 output state. Servo: f64 width of its pulses in µs, 0 for none |
+| per TalonFX and servo in HELLO, in that order | TalonFX: f64 motor voltage, u8 output state. Servo: f64 width of its pulses in µs, 0 for none, at most 20000 |
 
 Output state and what the simulator has to do with it:
 

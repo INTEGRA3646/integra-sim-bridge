@@ -21,9 +21,12 @@ final class ProgramId {
     if (id == 0) {
       int chosen = ThreadLocalRandom.current().nextInt(1, Integer.MAX_VALUE);
       SimDevice device = SimDevice.create(DEVICE);
-      if (device != null
-          && device.createInt(VALUE, SimDevice.Direction.OUTPUT, chosen) != null) {
-        id = chosen;
+      if (device != null) {
+        if (device.createInt(VALUE, SimDevice.Direction.OUTPUT, chosen) != null) {
+          id = chosen;
+        } else {
+          device.close();
+        }
       }
     }
     return id;
